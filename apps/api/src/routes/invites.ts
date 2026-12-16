@@ -145,7 +145,7 @@ adminInviteRoutes.post('/', jsonBody(createInviteSchema), async (c) => {
   const partnerId: string | null = globalRole ? null : (body.partnerId ?? null)
 
   if (!globalRole && !partnerId) {
-    throw badRequest('Selecciona el aliado al que pertenece el usuario.')
+    throw badRequest('Selecciona el cliente al que pertenece el usuario.')
   }
 
   let partner: { id: string; name: string; status: string } | null = null
@@ -157,9 +157,9 @@ adminInviteRoutes.post('/', jsonBody(createInviteSchema), async (c) => {
       .where(eq(partners.id, partnerId))
       .limit(1)
 
-    if (!row) throw badRequest('El aliado seleccionado no existe.')
+    if (!row) throw badRequest('El cliente seleccionado no existe.')
     if (row.status !== 'active') {
-      throw badRequest('El aliado está inactivo. Actívalo antes de invitar usuarios.')
+      throw badRequest('El cliente está inactivo. Actívalo antes de invitar usuarios.')
     }
 
     partner = row
@@ -292,7 +292,7 @@ publicInviteRoutes.get('/:token', async (c) => {
     throw new AppError(
       410,
       'PARTNER_INACTIVE',
-      'El aliado de esta invitación está inactivo. Pide acceso al administrador.',
+      'El cliente de esta invitación está inactivo. Pide acceso al administrador.',
     )
   }
 
@@ -356,7 +356,7 @@ publicInviteRoutes.post('/:token/accept', jsonBody(acceptInviteSchema), async (c
     throw new AppError(
       410,
       'PARTNER_INACTIVE',
-      'El aliado de esta invitación está inactivo. Pide acceso al administrador.',
+      'El cliente de esta invitación está inactivo. Pide acceso al administrador.',
     )
   }
 

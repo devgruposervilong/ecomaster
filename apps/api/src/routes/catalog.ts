@@ -15,10 +15,14 @@ import {
   createCategorySchema,
   createChannelSchema,
   createProductSchema,
+  importChannelPricesSchema,
   isGlobalRole,
   listCategoriesQuerySchema,
+  listChannelPriceSheetQuerySchema,
   listChannelsQuerySchema,
   listProductsQuerySchema,
+  parseMoney,
+  roundMoney,
   setChannelPriceSchema,
   setProductChannelStatusSchema,
   setProductComponentsSchema,
@@ -31,11 +35,15 @@ import {
   type CategoryStatus,
   type Channel,
   type ChannelPrice,
+  type ChannelPriceImportResult,
+  type ChannelPriceImportRow,
+  type ChannelPriceSheetRow,
   type ChannelPriceStatus,
   type PriceHistoryEntry,
   type Product,
   type ProductCategory,
   type ProductChannelPrice,
+  type ProductChannelStatus,
   type ProductComponent,
   type ProductType,
 } from '@ecomaster/shared'
@@ -49,6 +57,8 @@ import {
   productChannels,
   productComponents,
   products,
+  inventoryMovements,
+  inventoryStock,
   saleItems,
   sales,
 } from '../db/schema'
@@ -96,6 +106,15 @@ function nullable(value: string | undefined | null) {
   return trimmed ? trimmed : null
 }
 
+/** D1 limita las consultas a 100 parámetros enlazados. */
+function chunks<T>(values: T[], size = 80) {
+  const result: T[][] = []
+  for (let index = 0; index < values.length; index += size) {
+    result.push(values.slice(index, index + size))
+  }
+  return result
+}
+
 function requireAdminSession(c: Context<AppEnv>): Session {
   const session = c.get('session')
 
@@ -120,22 +139,24 @@ async function buildProductCategories(db: Db, productIds: string[]) {
 
   if (productIds.length === 0) return byProduct
 
-  const rows = await db
-    .select({
-      productId: productCategories.productId,
-      id: categories.id,
-      name: categories.name,
-      status: categories.status,
-    })
-    .from(productCategories)
-    .innerJoin(categories, eq(categories.id, productCategories.categoryId))
-    .where(inArray(productCategories.productId, productIds))
-    .orderBy(asc(productCategories.position), asc(categories.name))
+  for (const chunk of chunks(productIds)) {
+    const rows = await db
+      .select({
+        productId: productCategories.productId,
+        id: categories.id,
+        name: categories.name,
+        status: categories.status,
+      })
+      .from(productCategories)
+      .innerJoin(categories, eq(categories.id, productCategories.categoryId))
+      .where(inArray(productCategories.productId, chunk))
+      .orderBy(asc(productCategories.position), asc(categories.name))
 
-  for (const row of rows) {
-    const list = byProduct.get(row.productId) ?? []
-    list.push({ id: row.id, name: row.name, status: row.status })
-    byProduct.set(row.productId, list)
+    for (const row of rows) {
+      const list = byProduct.get(row.productId) ?? []
+      list.push({ id: row.id, name: row.name, status: row.status })
+      byProduct.set(row.productId, list)
+    }
   }
 
   return byProduct
@@ -434,15 +455,25 @@ async function assertProductUnused(db: Db, productId: string) {
     .select({ total: count() })
     .from(priceHistory)
     .where(eq(priceHistory.productId, productId))
+  const [stock] = await db
+    .select({ total: count() })
+    .from(inventoryStock)
+    .where(eq(inventoryStock.productId, productId))
+  const [movements] = await db
+    .select({ total: count() })
+    .from(inventoryMovements)
+    .where(eq(inventoryMovements.productId, productId))
 
   if (
     Number(priceItems?.total ?? 0) > 0 ||
     Number(sold?.total ?? 0) > 0 ||
     Number(componentOf?.total ?? 0) > 0 ||
-    Number(history?.total ?? 0) > 0
+    Number(history?.total ?? 0) > 0 ||
+    Number(stock?.total ?? 0) > 0 ||
+    Number(movements?.total ?? 0) > 0
   ) {
     throw conflict(
-      'El producto tiene precios, ventas o componentes asociados. Desactívalo en lugar de eliminarlo.',
+      'El producto tiene precios, ventas, inventario o componentes asociados. Desactívalo en lugar de eliminarlo.',
     )
   }
 }
@@ -488,42 +519,52 @@ async function buildProductPrices(
     return byProduct
   }
 
-  const channelIds = channelRows.map((channel) => channel.id)
-  const rows = await db
-    .select({
-      id: channelPrices.id,
-      channelId: channelPrices.channelId,
-      productId: channelPrices.productId,
-      price: channelPrices.price,
-      status: channelPrices.status,
-      position: channelPrices.position,
-    })
-    .from(channelPrices)
-    .where(
-      and(
-        inArray(channelPrices.productId, productIds),
-        inArray(channelPrices.channelId, channelIds),
-      ),
-    )
+  const channelIds = new Set(channelRows.map((channel) => channel.id))
+  const byKey = new Map<
+    string,
+    {
+      id: string
+      channelId: string
+      productId: string
+      price: number
+      status: ChannelPriceStatus
+      position: number
+    }
+  >()
+  const availabilityByKey = new Map<string, ProductChannelStatus>()
 
-  const availabilityRows = await db
-    .select({
-      productId: productChannels.productId,
-      channelId: productChannels.channelId,
-      status: productChannels.status,
-    })
-    .from(productChannels)
-    .where(
-      and(
-        inArray(productChannels.productId, productIds),
-        inArray(productChannels.channelId, channelIds),
-      ),
-    )
+  for (const productChunk of chunks(productIds)) {
+    const rows = await db
+      .select({
+        id: channelPrices.id,
+        channelId: channelPrices.channelId,
+        productId: channelPrices.productId,
+        price: channelPrices.price,
+        status: channelPrices.status,
+        position: channelPrices.position,
+      })
+      .from(channelPrices)
+      .where(inArray(channelPrices.productId, productChunk))
 
-  const byKey = new Map(rows.map((row) => [`${row.productId}:${row.channelId}`, row]))
-  const availabilityByKey = new Map(
-    availabilityRows.map((row) => [`${row.productId}:${row.channelId}`, row.status]),
-  )
+    for (const row of rows) {
+      if (!channelIds.has(row.channelId)) continue
+      byKey.set(`${row.productId}:${row.channelId}`, row)
+    }
+
+    const availabilityRows = await db
+      .select({
+        productId: productChannels.productId,
+        channelId: productChannels.channelId,
+        status: productChannels.status,
+      })
+      .from(productChannels)
+      .where(inArray(productChannels.productId, productChunk))
+
+    for (const row of availabilityRows) {
+      if (!channelIds.has(row.channelId)) continue
+      availabilityByKey.set(`${row.productId}:${row.channelId}`, row.status)
+    }
+  }
 
   for (const productId of productIds) {
     const prices = channelRows.map((channel): ProductChannelPrice => {
@@ -645,6 +686,55 @@ catalogRoutes.get('/products', queryParams(listProductsQuerySchema), async (c) =
       total,
       totalPages: Math.max(1, Math.ceil(total / pageSize)),
     },
+  })
+})
+
+catalogRoutes.get('/products/all', async (c) => {
+  const db = c.get('db')
+  const session = c.get('session')
+  const isPartner = !isGlobalRole(session?.user.role)
+  const resolvedChannelId = await resolveChannelId(c)
+  const conditions: SQL[] = []
+
+  if (isPartner) conditions.push(eq(products.status, 'active'))
+  if (isPartner && !resolvedChannelId) return c.json({ data: [] })
+
+  if (resolvedChannelId) {
+    conditions.push(
+      sql`not exists (
+        select 1 from ${productChannels}
+        where ${productChannels.channelId} = ${resolvedChannelId}
+          and ${productChannels.productId} = ${products.id}
+          and ${productChannels.status} = 'inactive'
+      )`,
+    )
+  }
+  if (isPartner && resolvedChannelId) {
+    conditions.push(
+      sql`exists (
+        select 1 from ${channelPrices}
+        where ${channelPrices.channelId} = ${resolvedChannelId}
+          and ${channelPrices.productId} = ${products.id}
+          and ${channelPrices.status} = 'active'
+      )`,
+    )
+  }
+
+  const where = conditions.length > 0 ? and(...conditions) : undefined
+  const rows = await db
+    .select(productSelection)
+    .from(products)
+    .where(where)
+    .orderBy(asc(products.name), asc(products.sku))
+  const categoriesByProduct = await buildProductCategories(
+    db,
+    rows.map((row) => row.id),
+  )
+
+  return c.json({
+    data: rows.map((row) =>
+      serializeProduct(row, categoriesByProduct.get(row.id) ?? []),
+    ),
   })
 })
 
@@ -1283,6 +1373,136 @@ catalogRoutes.get('/channels/:id', async (c) => {
   return c.json({ data: channel })
 })
 
+catalogRoutes.get(
+  '/channels/:id/price-sheet',
+  queryParams(listChannelPriceSheetQuerySchema),
+  async (c) => {
+    const id = c.req.param('id')
+    await assertChannelAccess(c, id)
+    const db = c.get('db')
+    const session = c.get('session')
+    const isPartner = !isGlobalRole(session?.user.role)
+    const { search, status, page, pageSize } = c.req.valid('query')
+    const conditions: SQL[] = [eq(channelPrices.channelId, id)]
+
+    // Los clientes solo ven los precios activos de su canal.
+    if (isPartner) conditions.push(eq(channelPrices.status, 'active'))
+    else if (status) conditions.push(eq(channelPrices.status, status))
+
+    if (search) {
+      const term = `%${search}%`
+      conditions.push(
+        or(
+          like(products.name, term),
+          like(products.sku, term),
+          like(products.barcode, term),
+        ) as SQL,
+      )
+    }
+
+    const where = and(...conditions)
+    const [totalRow] = await db
+      .select({ total: count() })
+      .from(channelPrices)
+      .innerJoin(products, eq(products.id, channelPrices.productId))
+      .where(where)
+    const total = Number(totalRow?.total ?? 0)
+
+    const rows = await db
+      .select({
+        itemId: channelPrices.id,
+        productId: products.id,
+        sku: products.sku,
+        barcode: products.barcode,
+        name: products.name,
+        type: products.type,
+        ivaEnabled: products.ivaEnabled,
+        productStatus: products.status,
+        price: channelPrices.price,
+        status: channelPrices.status,
+        position: channelPrices.position,
+        updatedAt: channelPrices.updatedAt,
+      })
+      .from(channelPrices)
+      .innerJoin(products, eq(products.id, channelPrices.productId))
+      .where(where)
+      .orderBy(asc(channelPrices.position), asc(products.name))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize)
+
+    const productIds = rows.map((row) => row.productId)
+    const categoriesByProduct = await buildProductCategories(db, productIds)
+    const availabilityByProduct = new Map<string, ProductChannelStatus>()
+
+    for (const productChunk of chunks(productIds)) {
+      const availabilityRows = await db
+        .select({
+          productId: productChannels.productId,
+          status: productChannels.status,
+        })
+        .from(productChannels)
+        .where(
+          and(
+            eq(productChannels.channelId, id),
+            inArray(productChannels.productId, productChunk),
+          ),
+        )
+
+      for (const availability of availabilityRows) {
+        availabilityByProduct.set(availability.productId, availability.status)
+      }
+    }
+
+    const summaryConditions: SQL[] = [eq(channelPrices.channelId, id)]
+    if (isPartner) summaryConditions.push(eq(channelPrices.status, 'active'))
+
+    const [summaryRow] = await db
+      .select({
+        total: count(),
+        active: sql<number>`sum(case when ${channelPrices.status} = 'active' then 1 else 0 end)`,
+        inactive: sql<number>`sum(case when ${channelPrices.status} = 'inactive' then 1 else 0 end)`,
+        lastUpdatedAt: sql<number | null>`max(${channelPrices.updatedAt})`,
+      })
+      .from(channelPrices)
+      .where(and(...summaryConditions))
+
+    const data: ChannelPriceSheetRow[] = rows.map((row) => ({
+      itemId: row.itemId,
+      productId: row.productId,
+      sku: row.sku,
+      barcode: row.barcode,
+      name: row.name,
+      type: row.type,
+      ivaEnabled: row.ivaEnabled,
+      productStatus: row.productStatus,
+      categories: categoriesByProduct.get(row.productId) ?? [],
+      price: Number(row.price),
+      status: row.status,
+      position: row.position,
+      available: availabilityByProduct.get(row.productId) ?? 'active',
+      updatedAt: row.updatedAt.toISOString(),
+    }))
+
+    return c.json({
+      data,
+      meta: {
+        page,
+        pageSize,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / pageSize)),
+      },
+      summary: {
+        total: Number(summaryRow?.total ?? 0),
+        active: Number(summaryRow?.active ?? 0),
+        inactive: Number(summaryRow?.inactive ?? 0),
+        lastUpdatedAt: summaryRow?.lastUpdatedAt
+          ? new Date(Number(summaryRow.lastUpdatedAt)).toISOString()
+          : null,
+      },
+    })
+  },
+)
+
 catalogRoutes.post('/channels', jsonBody(createChannelSchema), async (c) => {
   requireAdminSession(c)
   const body = c.req.valid('json')
@@ -1351,7 +1571,7 @@ catalogRoutes.patch('/channels/:id', jsonBody(updateChannelSchema), async (c) =>
       throw new AppError(
         409,
         'CHANNEL_CURRENCY_LOCKED',
-        'No puedes cambiar la moneda de un canal que ya tiene aliados o ventas asociadas.',
+        'No puedes cambiar la moneda de un canal que ya tiene clientes o ventas asociadas.',
       )
     }
   }
@@ -1394,7 +1614,7 @@ catalogRoutes.delete('/channels/:id', async (c) => {
     .where(eq(sales.channelId, id))
 
   if (Number(usedByPartner?.total ?? 0) > 0 || Number(usedBySale?.total ?? 0) > 0) {
-    throw conflict('El canal tiene aliados o ventas asociadas. Desactívalo en lugar de eliminarlo.')
+    throw conflict('El canal tiene clientes o ventas asociadas. Desactívalo en lugar de eliminarlo.')
   }
 
   await db.delete(channels).where(eq(channels.id, id))
@@ -1707,6 +1927,274 @@ catalogRoutes.delete('/channels/:id/prices/:itemId', async (c) => {
 
   return c.json({ data: { ok: true } })
 })
+
+catalogRoutes.post(
+  '/channels/:id/prices/import',
+  jsonBody(importChannelPricesSchema),
+  async (c) => {
+    const session = requireAdminSession(c)
+    const channelId = c.req.param('id')
+    const body = c.req.valid('json')
+    const db = c.get('db')
+    const channel = await findChannel(db, channelId)
+
+    if (!channel) throw notFound('No encontramos este canal de precios.')
+
+    const items = body.items.map((item, index) => ({
+      row: item.row ?? index + 2,
+      sku: item.sku.trim(),
+      price: item.price,
+    }))
+
+    const occurrences = new Map<string, number[]>()
+    items.forEach((item, index) => {
+      if (!item.sku) return
+      const list = occurrences.get(item.sku) ?? []
+      list.push(index)
+      occurrences.set(item.sku, list)
+    })
+    const duplicated = new Set(
+      [...occurrences.entries()]
+        .filter(([, indexes]) => indexes.length > 1)
+        .map(([sku]) => sku),
+    )
+
+    // Se lee el catálogo completo para no chocar con el límite de 100
+    // parámetros enlazados de D1 cuando el archivo trae miles de SKU.
+    const productRows = await db
+      .select({
+        id: products.id,
+        sku: products.sku,
+        name: products.name,
+        status: products.status,
+      })
+      .from(products)
+    const productBySku = new Map(productRows.map((row) => [row.sku, row]))
+
+    const priceRows = await db
+      .select({
+        id: channelPrices.id,
+        productId: channelPrices.productId,
+        price: channelPrices.price,
+      })
+      .from(channelPrices)
+      .where(eq(channelPrices.channelId, channelId))
+    const priceByProduct = new Map(priceRows.map((row) => [row.productId, row]))
+
+    const availabilityRows = await db
+      .select({
+        productId: productChannels.productId,
+        status: productChannels.status,
+      })
+      .from(productChannels)
+      .where(eq(productChannels.channelId, channelId))
+    const availabilityByProduct = new Map(
+      availabilityRows.map((row) => [row.productId, row.status]),
+    )
+
+    const rows: ChannelPriceImportRow[] = items.map((item) => {
+      const base = {
+        row: item.row,
+        sku: item.sku,
+        productId: null,
+        productName: null,
+        currentPrice: null,
+        newPrice: null,
+        status: 'error' as const,
+        message: null,
+      }
+
+      if (!item.sku) {
+        return { ...base, message: 'La fila no tiene SKU.' }
+      }
+
+      if (duplicated.has(item.sku)) {
+        return { ...base, message: 'El SKU está repetido en el archivo.' }
+      }
+
+      const product = productBySku.get(item.sku)
+      if (!product) {
+        return { ...base, message: 'No encontramos un producto con este SKU.' }
+      }
+
+      const existing = priceByProduct.get(product.id)
+      const parsed = parseMoney(item.price)
+      const currentPrice = existing ? Number(existing.price) : null
+      const newPrice = parsed === undefined || parsed < 0 ? null : roundMoney(parsed)
+
+      if (parsed === undefined || parsed < 0) {
+        return {
+          ...base,
+          productId: product.id,
+          productName: product.name,
+          currentPrice,
+          message: 'El precio no es válido.',
+        }
+      }
+
+      // Un archivo descargado y vuelto a subir sin cambios no debe fallar por
+      // productos que ya estaban inactivos: solo se valida al cambiar el monto.
+      if (
+        existing &&
+        currentPrice !== null &&
+        newPrice !== null &&
+        Math.abs(currentPrice - newPrice) < 0.005
+      ) {
+        return {
+          ...base,
+          productId: product.id,
+          productName: product.name,
+          currentPrice,
+          newPrice,
+          status: 'unchanged',
+        }
+      }
+
+      if (product.status !== 'active') {
+        return {
+          ...base,
+          productId: product.id,
+          productName: product.name,
+          currentPrice,
+          newPrice,
+          message: 'El producto está inactivo en el catálogo.',
+        }
+      }
+
+      if (availabilityByProduct.get(product.id) === 'inactive') {
+        return {
+          ...base,
+          productId: product.id,
+          productName: product.name,
+          currentPrice,
+          newPrice,
+          message: 'El producto está desactivado en este canal.',
+        }
+      }
+
+      if (!existing) {
+        return {
+          ...base,
+          productId: product.id,
+          productName: product.name,
+          currentPrice: null,
+          newPrice,
+          status: 'create',
+        }
+      }
+
+      return {
+        ...base,
+        productId: product.id,
+        productName: product.name,
+        currentPrice,
+        newPrice,
+        status: 'update',
+      }
+    })
+
+    const summary = {
+      total: rows.length,
+      create: rows.filter((row) => row.status === 'create').length,
+      update: rows.filter((row) => row.status === 'update').length,
+      unchanged: rows.filter((row) => row.status === 'unchanged').length,
+      errors: rows.filter((row) => row.status === 'error').length,
+    }
+
+    const result: ChannelPriceImportResult = {
+      channelId,
+      dryRun: body.dryRun,
+      summary,
+      rows,
+    }
+
+    if (body.dryRun) {
+      return c.json({ data: result })
+    }
+
+    if (summary.errors > 0) {
+      throw new AppError(
+        400,
+        'IMPORT_HAS_ERRORS',
+        `No se aplicó ningún cambio: el archivo tiene ${summary.errors} fila(s) con error. Corrige los datos y vuelve a subir el archivo.`,
+        {
+          summary,
+          errors: rows
+            .filter((row) => row.status === 'error')
+            .slice(0, 100)
+            .map(({ row, sku, message }) => ({ row, sku, message })),
+        },
+      )
+    }
+
+    if (summary.create + summary.update === 0) {
+      return c.json({ data: result })
+    }
+
+    const statements: unknown[] = []
+
+    for (const row of rows) {
+      if (row.status !== 'update' && row.status !== 'create') continue
+      if (!row.productId || row.newPrice === null) continue
+
+      const existing = priceByProduct.get(row.productId)
+
+      if (existing) {
+        statements.push(
+          db
+            .update(channelPrices)
+            .set({ price: row.newPrice, updatedAt: new Date() })
+            .where(eq(channelPrices.id, existing.id)),
+        )
+      } else {
+        statements.push(
+          db.insert(channelPrices).values({
+            id: newId(),
+            channelId,
+            productId: row.productId,
+            price: row.newPrice,
+            status: 'active',
+            position: 0,
+          }),
+        )
+      }
+
+      statements.push(
+        db.insert(priceHistory).values({
+          id: newId(),
+          channelId,
+          productId: row.productId,
+          oldPrice: row.currentPrice,
+          newPrice: row.newPrice,
+          currency: channel.currency,
+          changedBy: session.user.id,
+          changedByName: session.user.name,
+        }),
+      )
+    }
+
+    // Un batch de D1 admite varios cientos de sentencias; se limita para
+    // mantener cada llamada corta y evitar tiempos de ejecución largos.
+    const BATCH_SIZE = 250
+    for (let index = 0; index < statements.length; index += BATCH_SIZE) {
+      await db.batch(statements.slice(index, index + BATCH_SIZE) as never)
+    }
+
+    await writeAudit(c, {
+      action: 'catalog.channel.prices.import',
+      entityType: 'channel',
+      entityId: channelId,
+      partnerId: null,
+      description: `Importó ${summary.create + summary.update} precio(s) del canal ${channel.name}.`,
+      metadata: {
+        fileName: body.fileName ?? null,
+        summary,
+      },
+    })
+
+    return c.json({ data: result })
+  },
+)
 
 catalogRoutes.put(
   '/channels/:id/prices',

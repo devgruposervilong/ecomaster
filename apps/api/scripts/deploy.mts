@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 
 /**
- * Mientras no exista un dominio propio, el backoffice se publica en el
+ * Mientras no exista un dominio propio, el Portal Comercial se publica en el
  * subdominio workers.dev de la cuenta de Cloudflare.
  *
  * `cf deploy` construye y despliega el Worker. Le pasamos la URL pública para

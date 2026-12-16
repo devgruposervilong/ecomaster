@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { modulesForRole } from '@ecomaster/shared'
-import { partners } from '../db/schema'
+import { clientTypes, partners } from '../db/schema'
 import type { AppEnv } from '../env'
 
 export const meRoutes = new Hono<AppEnv>()
@@ -16,12 +16,14 @@ meRoutes.get('/', async (c) => {
           .select({
             id: partners.id,
             name: partners.name,
-            type: partners.type,
+            clientTypeId: partners.clientTypeId,
+            clientTypeName: clientTypes.name,
             currency: partners.currency,
             channelId: partners.channelId,
             status: partners.status,
           })
           .from(partners)
+          .innerJoin(clientTypes, eq(clientTypes.id, partners.clientTypeId))
           .where(eq(partners.id, session.user.partnerId))
           .limit(1)
       )[0] ?? null)

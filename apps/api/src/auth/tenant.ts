@@ -12,6 +12,7 @@ const SYSTEM_PATHS = [
   { prefix: '/api/setup', reason: 'setup' as const },
   { prefix: '/api/invites', reason: 'invite-accept' as const },
   { prefix: '/api/webhooks', reason: 'wink-webhook' as const },
+  { prefix: '/api/employee-portal', reason: 'employee-portal' as const },
 ]
 
 function matchesPath(path: string, prefix: string) {

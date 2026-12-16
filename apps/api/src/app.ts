@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { APIError } from 'better-auth'
 import { createAuth } from './auth/auth'
+import { employeeAccessGuard } from './auth/employee-access'
 import { requireAdmin, requirePartner, requireSession, sessionMiddleware } from './auth/middleware'
 import { requireModule } from './auth/modules'
 import { tenantMiddleware } from './auth/tenant'
@@ -13,6 +14,10 @@ import { AppError } from './lib/errors'
 import { errorBody } from './lib/http'
 import { catalogRoutes } from './routes/catalog'
 import { dashboardRoutes } from './routes/dashboard'
+import { employeePortalRoutes } from './routes/employee-portal'
+import { eventRoutes } from './routes/events'
+import { exchangeRateRoutes } from './routes/exchange-rates'
+import { inventoryRoutes } from './routes/inventory'
 import { adminInviteRoutes, publicInviteRoutes } from './routes/invites'
 import { meRoutes } from './routes/me'
 import { partnerRoutes } from './routes/partners'
@@ -93,11 +98,13 @@ app.all('/api/auth/sign-up/*', (c) =>
 app.all('/api/auth/*', (c) => createAuth(c.env).handler(c.req.raw))
 
 app.use('/api/*', sessionMiddleware)
+app.use('/api/*', employeeAccessGuard)
 app.use('/api/*', tenantMiddleware)
 
 app.route('/api/setup', setupRoutes)
 app.route('/api/invites', publicInviteRoutes)
 app.route('/api/webhooks', winkWebhookRoutes)
+app.route('/api/employee-portal', employeePortalRoutes)
 
 app.use('/api/admin/*', requireAdmin)
 
@@ -112,9 +119,21 @@ app.route('/api/catalog', catalogRoutes)
 app.use('/api/dashboard/*', requireSession, requirePartner, requireModule('dashboard'))
 app.route('/api/dashboard', dashboardRoutes)
 
+app.use('/api/events/*', requireSession, requirePartner)
+app.use('/api/events', requireSession, requirePartner)
+app.route('/api/events', eventRoutes)
+
 app.use('/api/sales/*', requireSession, requirePartner, requireModule('sales'))
 app.use('/api/sales', requireSession, requirePartner, requireModule('sales'))
 app.route('/api/sales', salesRoutes)
+
+app.use('/api/inventory/*', requireSession, requirePartner, requireModule('inventory'))
+app.use('/api/inventory', requireSession, requirePartner, requireModule('inventory'))
+app.route('/api/inventory', inventoryRoutes)
+
+app.use('/api/exchange-rates/*', requireSession, requirePartner)
+app.use('/api/exchange-rates', requireSession, requirePartner)
+app.route('/api/exchange-rates', exchangeRateRoutes)
 
 app.use('/api/me/*', requireSession, requirePartner)
 app.use('/api/me', requireSession, requirePartner)

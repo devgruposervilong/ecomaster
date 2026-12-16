@@ -46,5 +46,7 @@ export type AppEnv = {
     db: Db
     session: AuthSession | null
     tenantScope: TenantScope
+    /** La request se autenticó con un token del portal de empleados. */
+    employeeAccess: boolean
   }
 }

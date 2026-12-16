@@ -10,9 +10,16 @@ const srcDir = fileURLToPath(new URL('../src/', import.meta.url))
  * Todo lo demás debe usar c.get('db'), que ya viene scopeado.
  */
 const allowlists = {
-  'createDb(': new Set(['db/index.ts', 'auth/auth.ts', 'app.ts']),
+  'createDb(': new Set(['db/index.ts', 'auth/auth.ts', 'auth/employee-access.ts', 'app.ts']),
   'drizzle(': new Set(['db/index.ts', 'db/tenancy/scoped-db.ts']),
-  'env.DB': new Set(['auth/auth.ts', 'auth/tenant.ts', 'app.ts', 'jobs/exchange-rate.ts']),
+  'env.DB': new Set([
+    'auth/auth.ts',
+    'auth/employee-access.ts',
+    'auth/middleware.ts',
+    'auth/tenant.ts',
+    'app.ts',
+    'jobs/exchange-rate.ts',
+  ]),
 }
 
 const forbidden = [

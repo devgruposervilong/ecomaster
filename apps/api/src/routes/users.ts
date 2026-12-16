@@ -1,7 +1,8 @@
-import { and, count, desc, eq, like, or, sql } from 'drizzle-orm'
+import { and, count, desc, eq, like, notLike, or, sql, type SQL } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
+  EMPLOYEE_PORTAL_EMAIL_DOMAIN,
   isCollaboratorRole,
   isGlobalRole,
   isPartnerRole,
@@ -108,9 +109,9 @@ userRoutes.get('/', queryParams(listUsersQuerySchema), async (c) => {
   const { search, partnerId, role, status, page, pageSize } = c.req.valid('query')
   const db = c.get('db')
 
-  const conditions = []
+  const conditions: SQL[] = [notLike(user.email, `%@${EMPLOYEE_PORTAL_EMAIL_DOMAIN}`)]
   if (search) {
-    conditions.push(or(like(user.name, `%${search}%`), like(user.email, `%${search}%`)))
+    conditions.push(or(like(user.name, `%${search}%`), like(user.email, `%${search}%`)) as SQL)
   }
   if (partnerId) conditions.push(eq(user.partnerId, partnerId))
   if (role) conditions.push(eq(user.role, role))
@@ -172,7 +173,7 @@ userRoutes.patch('/:id', jsonBody(updateUserSchema), async (c) => {
       : existing.partnerId
 
   if (isPartnerRole(nextRole) && !nextPartnerId) {
-    throw badRequest('Los usuarios de aliados deben tener un aliado asignado.')
+    throw badRequest('Todo usuario con rol de cliente debe tener un cliente asignado.')
   }
 
   if (id === current.id && nextRole !== 'admin') {
@@ -193,9 +194,9 @@ userRoutes.patch('/:id', jsonBody(updateUserSchema), async (c) => {
       .where(eq(partners.id, nextPartnerId))
       .limit(1)
 
-    if (!partner) throw badRequest('El aliado seleccionado no existe.')
+    if (!partner) throw badRequest('El cliente seleccionado no existe.')
     if (partner.status !== 'active' && nextPartnerId !== existing.partnerId) {
-      throw conflict('El aliado seleccionado está inactivo.')
+      throw conflict('El cliente seleccionado está inactivo.')
     }
   }
 
@@ -303,7 +304,7 @@ userRoutes.post('/:id/unban', async (c) => {
       .limit(1)
 
     if (partner?.status === 'inactive') {
-      throw conflict('El aliado está inactivo. Reactívalo antes de habilitar a sus usuarios.')
+      throw conflict('El cliente está inactivo. Reactívalo antes de habilitar a sus usuarios.')
     }
   }
 

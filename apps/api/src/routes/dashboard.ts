@@ -1,6 +1,6 @@
-import { and, count, desc, eq, gt, isNull } from 'drizzle-orm'
+import { and, count, desc, eq, gt, isNull, notLike } from 'drizzle-orm'
 import { Hono } from 'hono'
-import type { DashboardSummary } from '@ecomaster/shared'
+import { EMPLOYEE_PORTAL_EMAIL_DOMAIN, type DashboardSummary } from '@ecomaster/shared'
 import { auditLogs, invites, partners, user } from '../db/schema'
 import type { AppEnv } from '../env'
 import { lastNDates, todayLabel } from '../lib/dates'
@@ -21,7 +21,12 @@ dashboardRoutes.get('/summary', async (c) => {
     .where(eq(partners.status, 'active'))
 
   const [activeUsersRow] = isAdmin
-    ? await db.select({ total: count() }).from(user).where(eq(user.banned, false))
+    ? await db
+        .select({ total: count() })
+        .from(user)
+        .where(
+          and(eq(user.banned, false), notLike(user.email, `%@${EMPLOYEE_PORTAL_EMAIL_DOMAIN}`)),
+        )
     : [{ total: 0 }]
 
   const [pendingInvitesRow] = isAdmin

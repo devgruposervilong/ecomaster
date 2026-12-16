@@ -1,16 +1,4 @@
-import {
-  and,
-  count,
-  desc,
-  eq,
-  gte,
-  inArray,
-  like,
-  lt,
-  lte,
-  or,
-  type SQL,
-} from 'drizzle-orm'
+import { and, asc, count, countDistinct, desc, eq, getTableColumns, gte, inArray, isNull, like, lt, lte, min, max, or, sum, type SQL } from 'drizzle-orm'
 import { Hono, type Context } from 'hono'
 import {
   cancelSaleSchema,
@@ -18,30 +6,53 @@ import {
   isGlobalRole,
   isPartnerRole,
   listSalesQuerySchema,
+  salesRateQuerySchema,
+  salesReportQuerySchema,
+  salesItemsReportQuerySchema,
+  salesProductsReportQuerySchema,
   type Currency,
   type Sale,
   type SaleAmounts,
   type SaleDetail,
   type SaleItem,
   type SalePayment,
+  type SaleReportItem,
+  type SaleReportHeader,
+  type CombinedSaleReport,
+  type ProductSalesMovement,
+  type SalesReportSummary,
+  type SaleSellerOption,
 } from '@ecomaster/shared'
 import {
   exchangeRates,
+  inventoryMovements,
   partners,
   channelPrices,
   channels,
+  clientTypes,
+  events,
   productChannels,
   productComponents,
   products,
   saleItems,
   salePayments,
   sales,
+  user,
+  warehouses,
 } from '../db/schema'
 import type { AppEnv } from '../env'
 import { writeAudit } from '../lib/audit'
 import { toBusinessDate } from '../lib/dates'
 import { AppError, badRequest, conflict, forbidden, notFound } from '../lib/errors'
 import { newId } from '../lib/ids'
+import {
+  assertSufficientStock,
+  buildSaleConsumption,
+  buildStockStatements,
+  readStock,
+  resolveWarehouse,
+  type InventoryProduct,
+} from '../lib/inventory'
 import { calculateSale } from '../lib/sales-calculator'
 import { jsonBody, queryParams } from '../lib/validation'
 
@@ -122,8 +133,16 @@ function serializeSale(row: SaleRecord, isAdmin: boolean): Sale {
     partnerId: row.partnerId,
     partnerName: row.partnerName,
     partnerRif: row.partnerRif,
+    customerType: row.customerType,
+    customerName: row.customerName,
+    eventId: row.eventId,
+    eventName: row.eventName,
     channelId: row.channelId,
     channelName: row.channelName,
+    sellerId: row.sellerId,
+    sellerName: row.sellerName,
+    warehouseId: row.warehouseId,
+    warehouseName: row.warehouseName,
     currency: row.currency,
     usdRate: Number(row.usdRate),
     eurRate: canSeeEur ? Number(row.eurRate) : null,
@@ -218,11 +237,38 @@ async function findSaleDetail(c: Context<AppEnv>, id: string): Promise<SaleDetai
     .where(eq(salePayments.saleId, id))
     .orderBy(salePayments.paidAt)
   const canSeeEur = isAdmin || sale.currency === 'EUR'
+  const inventory = await db
+    .select({
+      id: inventoryMovements.id,
+      productId: inventoryMovements.productId,
+      sku: products.sku,
+      name: products.name,
+      type: inventoryMovements.type,
+      quantity: inventoryMovements.quantity,
+      balanceAfter: inventoryMovements.balanceAfter,
+      warehouseName: warehouses.name,
+    })
+    .from(inventoryMovements)
+    .innerJoin(products, eq(products.id, inventoryMovements.productId))
+    .innerJoin(warehouses, eq(warehouses.id, inventoryMovements.warehouseId))
+    .where(
+      and(
+        eq(inventoryMovements.referenceId, id),
+        inArray(inventoryMovements.type, ['sale', 'sale_cancel']),
+      ),
+    )
+    .orderBy(asc(inventoryMovements.createdAt))
 
   return {
     ...serializeSale(sale, isAdmin),
     items: items.map(serializeSaleItem),
     payments: payments.map((payment) => serializeSalePayment(payment, canSeeEur)),
+    inventory: inventory.map((movement) => ({
+      ...movement,
+      type: movement.type as 'sale' | 'sale_cancel',
+      quantity: Number(movement.quantity),
+      balanceAfter: Number(movement.balanceAfter),
+    })),
   }
 }
 
@@ -233,11 +279,13 @@ async function resolvePartner(db: Db, partnerId: string) {
       name: partners.name,
       rif: partners.rif,
       status: partners.status,
+      clientTypeId: partners.clientTypeId,
       currency: partners.currency,
       channelId: partners.channelId,
       channelName: channels.name,
       channelStatus: channels.status,
       channelCurrency: channels.currency,
+      defaultWarehouseId: partners.defaultWarehouseId,
     })
     .from(partners)
     .innerJoin(channels, eq(channels.id, partners.channelId))
@@ -264,7 +312,7 @@ async function latestRate(db: Db, businessDate: string) {
 }
 
 salesRoutes.get('/', queryParams(listSalesQuerySchema), async (c) => {
-  const { search, partnerId, status, paymentStatus, from, to, page, pageSize } =
+  const { search, partnerId, eventId, sellerId, status, paymentStatus, from, to, page, pageSize } =
     c.req.valid('query')
   const db = c.get('db')
   const session = c.get('session')!
@@ -272,6 +320,8 @@ salesRoutes.get('/', queryParams(listSalesQuerySchema), async (c) => {
   const conditions: SQL[] = []
 
   if (isAdmin && partnerId) conditions.push(eq(sales.partnerId, partnerId))
+  if (eventId) conditions.push(eq(sales.eventId, eventId))
+  if (sellerId) conditions.push(eq(sales.sellerId, sellerId))
   if (status) conditions.push(eq(sales.status, status))
   if (paymentStatus) conditions.push(eq(sales.paymentStatus, paymentStatus))
   if (from) conditions.push(gte(sales.soldAt, caracasStart(from)))
@@ -279,7 +329,14 @@ salesRoutes.get('/', queryParams(listSalesQuerySchema), async (c) => {
 
   if (search) {
     const term = `%${search}%`
-    conditions.push(or(like(sales.partnerName, term), like(sales.id, term)) as SQL)
+    conditions.push(
+      or(
+        like(sales.partnerName, term),
+        like(sales.eventName, term),
+        like(sales.sellerName, term),
+        like(sales.id, term),
+      ) as SQL,
+    )
   }
 
   const where = conditions.length > 0 ? and(...conditions) : undefined
@@ -306,30 +363,37 @@ salesRoutes.get('/', queryParams(listSalesQuerySchema), async (c) => {
 })
 
 salesRoutes.get('/partners', async (c) => {
-  // El wrapper de tenancy limita automáticamente a los aliados a su propio
-  // registro. El admin ve todos los aliados activos.
+  // El wrapper de tenancy limita automáticamente a los clientes a su propio
+  // registro. El admin ve todos los clientes activos.
   const rows = await c
     .get('db')
     .select({
       id: partners.id,
       name: partners.name,
-      type: partners.type,
+      clientTypeId: partners.clientTypeId,
+      clientTypeName: clientTypes.name,
       currency: partners.currency,
       channelId: partners.channelId,
       channelName: channels.name,
+      defaultWarehouseId: partners.defaultWarehouseId,
+      defaultWarehouseName: warehouses.name,
       contactPhone: partners.contactPhone,
     })
     .from(partners)
     .innerJoin(channels, eq(channels.id, partners.channelId))
+    .innerJoin(clientTypes, eq(clientTypes.id, partners.clientTypeId))
+    .innerJoin(warehouses, eq(warehouses.id, partners.defaultWarehouseId))
     .where(eq(partners.status, 'active'))
     .orderBy(partners.name)
 
   return c.json({ data: rows })
 })
 
-salesRoutes.get('/rates', async (c) => {
+salesRoutes.get('/rates', queryParams(salesRateQuerySchema), async (c) => {
   const session = c.get('session')!
   const db = c.get('db')
+  const { date } = c.req.valid('query')
+  const requestedDate = date ?? toBusinessDate(new Date())
   const isGlobal = isGlobalRole(session.user.role)
   let canSeeEur = isGlobal
 
@@ -342,23 +406,440 @@ salesRoutes.get('/rates', async (c) => {
     canSeeEur = partner?.currency === 'EUR'
   }
 
-  const rate = await latestRate(db, toBusinessDate(new Date()))
+  const rate = await latestRate(db, requestedDate)
 
   if (!rate) {
     throw new AppError(
       409,
       'EXCHANGE_RATE_NOT_FOUND',
-      'No hay tasa BCV registrada para hoy ni para una fecha anterior.',
+      `No hay tasa BCV registrada para el ${requestedDate} ni para una fecha anterior.`,
     )
   }
 
   return c.json({
     data: {
+      requestedDate,
       date: rate.date,
       usdRate: Number(rate.usdRate),
       eurRate: canSeeEur ? Number(rate.eurRate) : null,
       source: rate.source,
     },
+  })
+})
+
+salesRoutes.get('/sellers', async (c) => {
+  const session = c.get('session')!
+  const db = c.get('db')
+
+  if (!isGlobalRole(session.user.role)) {
+    const current: SaleSellerOption = {
+      id: session.user.id,
+      name: session.user.name,
+      role: session.user.role ?? 'collaborator',
+      partnerId: session.user.partnerId ?? null,
+    }
+    return c.json({ data: [current] })
+  }
+
+  const rows = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      role: user.role,
+      partnerId: user.partnerId,
+    })
+    .from(user)
+    .where(
+      and(
+        inArray(user.role, ['admin', 'collaborator']),
+        or(eq(user.banned, false), isNull(user.banned)) as SQL,
+      ),
+    )
+    .orderBy(asc(user.name))
+
+  return c.json({ data: rows.map((row) => ({ ...row, role: row.role ?? 'collaborator' })) })
+})
+
+salesRoutes.get('/warehouses', async (c) => {
+  const rows = await c
+    .get('db')
+    .select({
+      id: warehouses.id,
+      name: warehouses.name,
+      code: warehouses.code,
+      status: warehouses.status,
+      isDefault: warehouses.isDefault,
+      allowNegativeStock: warehouses.allowNegativeStock,
+    })
+    .from(warehouses)
+    .where(eq(warehouses.status, 'active'))
+    .orderBy(desc(warehouses.isDefault), asc(warehouses.name))
+
+  return c.json({ data: rows })
+})
+
+type ReportFilters = {
+  partnerId?: string
+  eventId?: string
+  sellerId?: string
+  status?: 'confirmed' | 'cancelled'
+  from?: string
+  to?: string
+  search?: string
+  productId?: string
+}
+
+function saleReportConditions(c: Context<AppEnv>, filters: ReportFilters, itemSearch = false) {
+  const session = c.get('session')!
+  const conditions: SQL[] = []
+
+  if (isGlobalRole(session.user.role) && filters.partnerId) {
+    conditions.push(eq(sales.partnerId, filters.partnerId))
+  }
+  if (filters.eventId) conditions.push(eq(sales.eventId, filters.eventId))
+  if (filters.sellerId) conditions.push(eq(sales.sellerId, filters.sellerId))
+  if (filters.status) conditions.push(eq(sales.status, filters.status))
+  if (filters.productId) conditions.push(eq(saleItems.productId, filters.productId))
+  if (filters.from) conditions.push(gte(sales.soldAt, caracasStart(filters.from)))
+  if (filters.to) conditions.push(lt(sales.soldAt, caracasNextDay(filters.to)))
+
+  if (filters.search) {
+    const term = `%${filters.search}%`
+    const fields: SQL[] = [
+      like(sales.partnerName, term) as SQL,
+      like(sales.customerName, term) as SQL,
+      like(sales.sellerName, term) as SQL,
+      like(sales.eventName, term) as SQL,
+      like(sales.id, term) as SQL,
+    ]
+    if (itemSearch) {
+      fields.push(like(saleItems.name, term) as SQL, like(saleItems.sku, term) as SQL)
+    }
+    conditions.push(or(...fields) as SQL)
+  }
+
+  return conditions.length > 0 ? and(...conditions) : undefined
+}
+
+function normalizeSummary(row: {
+  sales?: unknown
+  lines?: unknown
+  units?: unknown
+  totalVes?: unknown
+}): SalesReportSummary {
+  return {
+    sales: Number(row.sales ?? 0),
+    lines: Number(row.lines ?? 0),
+    units: Number(row.units ?? 0),
+    totalVes: Number(row.totalVes ?? 0),
+  }
+}
+
+function toIso(value: Date | number | string | null | undefined) {
+  if (value === null || value === undefined) return null
+  if (value instanceof Date) return value.toISOString()
+  if (typeof value === 'number') return new Date(value).toISOString()
+  return value
+}
+
+salesRoutes.get('/reports/items', queryParams(salesItemsReportQuerySchema), async (c) => {
+  const filters = c.req.valid('query')
+  const { page, pageSize } = filters
+  const db = c.get('db')
+  const isAdmin = isAdminSession(c.get('session')!)
+  const where = saleReportConditions(c, filters, true)
+
+  const [totalRow] = await db
+    .select({ total: count() })
+    .from(sales)
+    .innerJoin(saleItems, eq(saleItems.saleId, sales.id))
+    .where(where)
+  const [summaryRow] = await db
+    .select({
+      sales: countDistinct(sales.id),
+      lines: count(),
+      units: sum(saleItems.quantity),
+      totalVes: sum(saleItems.totalVes),
+    })
+    .from(sales)
+    .innerJoin(saleItems, eq(saleItems.saleId, sales.id))
+    .where(where)
+
+  const rows = await db
+    .select({
+      id: saleItems.id,
+      saleId: sales.id,
+      soldAt: sales.soldAt,
+      saleStatus: sales.status,
+      paymentStatus: sales.paymentStatus,
+      partnerId: sales.partnerId,
+      partnerName: sales.partnerName,
+      customerName: sales.customerName,
+      eventId: sales.eventId,
+      eventName: sales.eventName,
+      sellerId: sales.sellerId,
+      sellerName: sales.sellerName,
+      warehouseName: sales.warehouseName,
+      currency: sales.currency,
+      productId: saleItems.productId,
+      sku: saleItems.sku,
+      name: saleItems.name,
+      type: saleItems.type,
+      quantity: saleItems.quantity,
+      unitPrice: saleItems.unitPrice,
+      discount: saleItems.discount,
+      iva: saleItems.iva,
+      total: saleItems.total,
+      totalVes: saleItems.totalVes,
+      position: saleItems.position,
+    })
+    .from(sales)
+    .innerJoin(saleItems, eq(saleItems.saleId, sales.id))
+    .where(where)
+    .orderBy(desc(sales.soldAt), desc(sales.createdAt), asc(saleItems.position))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize)
+
+  const total = Number(totalRow?.total ?? 0)
+  const data: SaleReportItem[] = rows.map((row) => ({
+    ...row,
+    soldAt: row.soldAt.toISOString(),
+    unitPrice: Number(row.unitPrice),
+    discount: Number(row.discount),
+    iva: Number(row.iva),
+    total: Number(row.total),
+    totalVes: Number(row.totalVes),
+  }))
+
+  return c.json({
+    data,
+    meta: {
+      page,
+      pageSize,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    },
+    summary: normalizeSummary(summaryRow ?? {}),
+    showEur: isAdmin,
+  })
+})
+
+salesRoutes.get('/reports/sales', queryParams(salesReportQuerySchema), async (c) => {
+  const filters = c.req.valid('query')
+  const { page, pageSize } = filters
+  const db = c.get('db')
+  const isAdmin = isAdminSession(c.get('session')!)
+  const where = saleReportConditions(c, filters)
+
+  const [totalRow] = await db.select({ total: count() }).from(sales).where(where)
+  const [summaryRow] = await db
+    .select({ sales: count(), totalVes: sum(sales.totalVes) })
+    .from(sales)
+    .where(where)
+
+  const rows = await db
+    .select({
+      ...getTableColumns(sales),
+      itemCount: count(saleItems.id),
+      unitCount: sum(saleItems.quantity),
+    })
+    .from(sales)
+    .leftJoin(saleItems, eq(saleItems.saleId, sales.id))
+    .where(where)
+    .groupBy(sales.id)
+    .orderBy(desc(sales.soldAt), desc(sales.createdAt))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize)
+
+  const total = Number(totalRow?.total ?? 0)
+  const data: SaleReportHeader[] = rows.map((row) => ({
+    ...serializeSale(row, isAdmin),
+    itemCount: Number(row.itemCount ?? 0),
+    unitCount: Number(row.unitCount ?? 0),
+  }))
+
+  return c.json({
+    data,
+    meta: {
+      page,
+      pageSize,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    },
+    summary: normalizeSummary(summaryRow ?? {}),
+    showEur: isAdmin,
+  })
+})
+
+salesRoutes.get('/reports/combined', queryParams(salesReportQuerySchema), async (c) => {
+  const filters = c.req.valid('query')
+  const { page, pageSize } = filters
+  const db = c.get('db')
+  const isAdmin = isAdminSession(c.get('session')!)
+  const where = saleReportConditions(c, filters)
+
+  const [totalRow] = await db.select({ total: count() }).from(sales).where(where)
+  const [summaryRow] = await db
+    .select({ sales: count(), totalVes: sum(sales.totalVes) })
+    .from(sales)
+    .where(where)
+
+  const rows = await db
+    .select({
+      ...getTableColumns(sales),
+      itemCount: count(saleItems.id),
+      unitCount: sum(saleItems.quantity),
+    })
+    .from(sales)
+    .leftJoin(saleItems, eq(saleItems.saleId, sales.id))
+    .where(where)
+    .groupBy(sales.id)
+    .orderBy(desc(sales.soldAt), desc(sales.createdAt))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize)
+
+  const ids = rows.map((row) => row.id)
+  const itemRows =
+    ids.length > 0
+      ? await db
+          .select({
+            id: saleItems.id,
+            saleId: saleItems.saleId,
+            productId: saleItems.productId,
+            sku: saleItems.sku,
+            name: saleItems.name,
+            type: saleItems.type,
+            quantity: saleItems.quantity,
+            unitPrice: saleItems.unitPrice,
+            discount: saleItems.discount,
+            iva: saleItems.iva,
+            total: saleItems.total,
+            totalVes: saleItems.totalVes,
+            position: saleItems.position,
+          })
+          .from(saleItems)
+          .where(inArray(saleItems.saleId, ids))
+          .orderBy(asc(saleItems.position))
+      : []
+
+  const headerById = new Map(rows.map((row) => [row.id, serializeSale(row, isAdmin)]))
+  const itemsBySale = new Map<string, SaleReportItem[]>()
+
+  for (const item of itemRows) {
+    const header = headerById.get(item.saleId)
+    if (!header) continue
+
+    const list = itemsBySale.get(item.saleId) ?? []
+    list.push({
+      id: item.id,
+      saleId: item.saleId,
+      soldAt: header.soldAt,
+      saleStatus: header.status,
+      paymentStatus: header.paymentStatus,
+      partnerId: header.partnerId,
+      partnerName: header.partnerName,
+      customerName: header.customerName,
+      eventId: header.eventId,
+      eventName: header.eventName,
+      sellerId: header.sellerId,
+      sellerName: header.sellerName,
+      warehouseName: header.warehouseName,
+      currency: header.currency,
+      productId: item.productId,
+      sku: item.sku,
+      name: item.name,
+      type: item.type,
+      quantity: item.quantity,
+      unitPrice: Number(item.unitPrice),
+      discount: Number(item.discount),
+      iva: Number(item.iva),
+      total: Number(item.total),
+      totalVes: Number(item.totalVes),
+      position: item.position,
+    })
+    itemsBySale.set(item.saleId, list)
+  }
+
+  const total = Number(totalRow?.total ?? 0)
+  const data: CombinedSaleReport[] = rows.map((row) => ({
+    ...serializeSale(row, isAdmin),
+    itemCount: Number(row.itemCount ?? 0),
+    unitCount: Number(row.unitCount ?? 0),
+    items: itemsBySale.get(row.id) ?? [],
+  }))
+
+  return c.json({
+    data,
+    meta: {
+      page,
+      pageSize,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    },
+    summary: normalizeSummary(summaryRow ?? {}),
+    showEur: isAdmin,
+  })
+})
+
+salesRoutes.get('/reports/products', queryParams(salesProductsReportQuerySchema), async (c) => {
+  const filters = c.req.valid('query')
+  const { pageSize } = filters
+  const db = c.get('db')
+  const where = saleReportConditions(c, filters, true)
+
+  const [summaryRow] = await db
+    .select({
+      sales: countDistinct(sales.id),
+      lines: count(),
+      units: sum(saleItems.quantity),
+      totalVes: sum(saleItems.totalVes),
+    })
+    .from(sales)
+    .innerJoin(saleItems, eq(saleItems.saleId, sales.id))
+    .where(where)
+
+  const rows = await db
+    .select({
+      productId: saleItems.productId,
+      sku: saleItems.sku,
+      name: saleItems.name,
+      type: saleItems.type,
+      quantity: sum(saleItems.quantity),
+      lines: count(),
+      salesCount: countDistinct(sales.id),
+      totalVes: sum(saleItems.totalVes),
+      firstSoldAt: min(sales.soldAt),
+      lastSoldAt: max(sales.soldAt),
+    })
+    .from(sales)
+    .innerJoin(saleItems, eq(saleItems.saleId, sales.id))
+    .where(where)
+    .groupBy(saleItems.productId, saleItems.sku, saleItems.name, saleItems.type)
+    .orderBy(desc(sum(saleItems.quantity)))
+    .limit(Math.min(pageSize * 25, 1000))
+
+  const data: ProductSalesMovement[] = rows.map((row) => ({
+    productId: row.productId,
+    sku: row.sku,
+    name: row.name,
+    type: row.type,
+    quantity: Number(row.quantity ?? 0),
+    lines: Number(row.lines ?? 0),
+    salesCount: Number(row.salesCount ?? 0),
+    totalVes: Number(row.totalVes ?? 0),
+    firstSoldAt: toIso(row.firstSoldAt),
+    lastSoldAt: toIso(row.lastSoldAt),
+  }))
+
+  return c.json({
+    data,
+    meta: {
+      page: 1,
+      pageSize: data.length,
+      total: data.length,
+      totalPages: 1,
+    },
+    summary: normalizeSummary(summaryRow ?? {}),
   })
 })
 
@@ -379,34 +860,88 @@ salesRoutes.post('/', jsonBody(createSaleSchema), async (c) => {
   let partnerId: string
   if (isPartnerRole(session.user.role)) {
     if (!session.user.partnerId) {
-      throw forbidden('Tu usuario no está asociado a un aliado.')
+      throw forbidden('Tu usuario no está asociado a un cliente.')
     }
     if (body.partnerId && body.partnerId !== session.user.partnerId) {
-      throw forbidden('Solo puedes registrar ventas de tu propio aliado.')
+      throw forbidden('Solo puedes registrar ventas de tu propio cliente.')
     }
     partnerId = session.user.partnerId
   } else {
-    if (!body.partnerId) throw badRequest('Selecciona el aliado de la venta.')
+    if (!body.partnerId) throw badRequest('Selecciona el cliente de la venta.')
     partnerId = body.partnerId
   }
 
   const partner = await resolvePartner(db, partnerId)
-  if (!partner) throw notFound('No encontramos el aliado de la venta.')
-  if (partner.status !== 'active') throw badRequest('El aliado está inactivo.')
+  if (!partner) throw notFound('No encontramos el cliente de la venta.')
+  if (partner.status !== 'active') throw badRequest('El cliente está inactivo.')
   if (partner.channelStatus !== 'active') {
-    throw badRequest('El canal de precios del aliado está inactivo.')
+    throw badRequest('El canal de precios del cliente está inactivo.')
   }
   if (partner.currency !== partner.channelCurrency) {
     throw new AppError(
       409,
       'CHANNEL_CURRENCY_MISMATCH',
-      `El canal «${partner.channelName}» está en ${partner.channelCurrency}, pero el aliado está en ${partner.currency}. Corrige la configuración antes de vender.`,
+      `El canal «${partner.channelName}» está en ${partner.channelCurrency}, pero el cliente está en ${partner.currency}. Corrige la configuración antes de vender.`,
       { channelCurrency: partner.channelCurrency, partnerCurrency: partner.currency },
     )
   }
 
+  let sellerId = session.user.id
+  let sellerName = session.user.name
+
+  if (body.sellerId && body.sellerId !== session.user.id) {
+    if (!isGlobalRole(session.user.role)) {
+      throw forbidden('Solo el equipo interno puede asignar otro vendedor a la venta.')
+    }
+
+    const [seller] = await db
+      .select({ id: user.id, name: user.name, role: user.role, banned: user.banned })
+      .from(user)
+      .where(eq(user.id, body.sellerId))
+      .limit(1)
+
+    if (!seller) throw badRequest('El vendedor seleccionado no existe.')
+    if (seller.role !== 'admin' && seller.role !== 'collaborator') {
+      throw badRequest('El vendedor debe ser un usuario interno del equipo.')
+    }
+    if (seller.banned) throw badRequest('El vendedor seleccionado está suspendido.')
+
+    sellerId = seller.id
+    sellerName = seller.name
+  }
+
+  // Si el POS no envía almacén (por ejemplo, el portal de empleados), se usa
+  // el almacén por defecto configurado en el cliente.
+  const warehouse = await resolveWarehouse(db, body.warehouseId ?? partner.defaultWarehouseId)
+
+  let event: { id: string; name: string } | null = null
+  if (body.eventId) {
+    const [row] = await db
+      .select({ id: events.id, name: events.name, status: events.status })
+      .from(events)
+      .where(eq(events.id, body.eventId))
+      .limit(1)
+
+    if (!row) throw badRequest('El evento seleccionado no existe.')
+    if (row.status !== 'active') throw badRequest('El evento seleccionado está cerrado.')
+    if (partner.clientTypeId !== 'evento') {
+      throw badRequest('Las ventas con evento deben registrarse con el cliente global de eventos.')
+    }
+    event = { id: row.id, name: row.name }
+  }
+
+  if (partner.clientTypeId === 'evento' && !event) {
+    throw badRequest('Selecciona un evento para registrar la venta del cliente global de eventos.')
+  }
+
   const soldAt = body.soldAt ?? new Date()
   const rateDate = toBusinessDate(soldAt)
+  const today = toBusinessDate(new Date())
+
+  if (rateDate > today) {
+    throw badRequest('La fecha de la venta no puede ser futura.')
+  }
+
   const rate = await latestRate(db, rateDate)
 
   if (!rate) {
@@ -448,6 +983,7 @@ salesRoutes.post('/', jsonBody(createSaleSchema), async (c) => {
       type: products.type,
       status: products.status,
       ivaEnabled: products.ivaEnabled,
+      trackInventory: products.trackInventory,
     })
     .from(products)
     .where(inArray(products.id, productIds))
@@ -484,9 +1020,7 @@ salesRoutes.post('/', jsonBody(createSaleSchema), async (c) => {
         inArray(productChannels.productId, productIds),
       ),
     )
-  const availabilityByProduct = new Map(
-    availabilityRows.map((row) => [row.productId, row.status]),
-  )
+  const availabilityByProduct = new Map(availabilityRows.map((row) => [row.productId, row.status]))
 
   for (const productId of productIds) {
     const product = productById.get(productId)!
@@ -510,7 +1044,7 @@ salesRoutes.post('/', jsonBody(createSaleSchema), async (c) => {
       throw new AppError(
         400,
         'PRODUCT_WITHOUT_CHANNEL_PRICE',
-        `El producto ${product.name} no tiene un precio activo en el canal del aliado. Un administrador debe indicar un precio manual.`,
+        `El producto ${product.name} no tiene un precio activo en el canal del cliente. Un administrador debe indicar un precio manual.`,
         { productId, channelId: partner.channelId },
       )
     }
@@ -571,13 +1105,29 @@ salesRoutes.post('/', jsonBody(createSaleSchema), async (c) => {
     }
   }
 
+  // Las promociones descuentan el stock de sus componentes, no el suyo.
+  const inventoryProducts: InventoryProduct[] = productRows.map((product) => ({
+    id: product.id,
+    sku: product.sku,
+    name: product.name,
+    type: product.type,
+    trackInventory: product.trackInventory,
+  }))
+  const consumption = await buildSaleConsumption(db, inventoryProducts, quantities)
+  const stock = await readStock(
+    db,
+    warehouse.id,
+    consumption.map((item) => item.productId),
+  )
+  // El almacén principal puede vender sin stock cargado: se asume mercancía
+  // física y el kardex queda negativo hasta regularizar con una entrada.
+  if (!warehouse.allowNegativeStock) assertSufficientStock(consumption, stock)
+
   const lines = productIds.map((productId) => {
     const product = productById.get(productId)!
     const price = priceByProduct.get(productId)
     const unitPrice =
-      price && price.status === 'active'
-        ? Number(price.price)
-        : manualPrices.get(productId)!
+      price && price.status === 'active' ? Number(price.price) : manualPrices.get(productId)!
 
     return {
       productId,
@@ -671,8 +1221,17 @@ salesRoutes.post('/', jsonBody(createSaleSchema), async (c) => {
     partnerId,
     partnerName: partner.name,
     partnerRif: partner.rif,
+    customerType:
+      partner.clientTypeId === 'empleado' ? ('employee' as const) : ('final_consumer' as const),
+    customerName: partner.clientTypeId === 'empleado' ? partner.name : 'Consumidor final',
+    eventId: event?.id ?? null,
+    eventName: event?.name ?? null,
     channelId: partner.channelId,
     channelName: partner.channelName,
+    sellerId,
+    sellerName,
+    warehouseId: warehouse.id,
+    warehouseName: warehouse.name,
     currency: partner.currency,
     usdRate: Number(rate.usdRate),
     eurRate: Number(rate.eurRate),
@@ -700,10 +1259,28 @@ salesRoutes.post('/', jsonBody(createSaleSchema), async (c) => {
     createdByName: session.user.name,
   }
 
+  const inventoryStatements = buildStockStatements(
+    db,
+    consumption.map((item) => ({
+      warehouseId: warehouse.id,
+      productId: item.productId,
+      type: 'sale' as const,
+      quantity: -item.quantity,
+      balanceAfter: (stock.get(item.productId)?.quantity ?? 0) - item.quantity,
+      referenceType: 'sale' as const,
+      referenceId: saleId,
+      partnerId,
+      partnerName: partner.name,
+      createdBy: session.user.id,
+      createdByName: session.user.name,
+    })),
+  )
+
   await db.batch([
     db.insert(sales).values(saleValues),
     db.insert(saleItems).values(saleItemValues),
     db.insert(salePayments).values(paymentValues),
+    ...inventoryStatements,
   ] as never)
 
   await writeAudit(c, {
@@ -711,12 +1288,19 @@ salesRoutes.post('/', jsonBody(createSaleSchema), async (c) => {
     entityType: 'sale',
     entityId: saleId,
     partnerId,
-    description: `Registró la venta ${saleId} del aliado ${partner.name}.`,
+    description: `Registró la venta ${saleId} del cliente ${partner.name}.`,
     metadata: {
       currency: partner.currency,
       total: calculation.amounts[partner.currency].total,
       paymentCurrency: body.payment.currency,
       rateDate: rate.date,
+      eventId: event?.id ?? null,
+      eventName: event?.name ?? null,
+      sellerId,
+      sellerName,
+      warehouseId: warehouse.id,
+      warehouseName: warehouse.name,
+      inventory: consumption,
     },
   })
 
@@ -738,6 +1322,59 @@ salesRoutes.post('/:id/cancel', jsonBody(cancelSaleSchema), async (c) => {
 
   const cancelledAt = new Date()
   const reason = nullable(body.reason)
+
+  // Revertimos exactamente lo que la venta descontó, incluidos los
+  // componentes de promociones, usando el kardex original.
+  const saleMovements = await db
+    .select({
+      warehouseId: inventoryMovements.warehouseId,
+      productId: inventoryMovements.productId,
+      quantity: inventoryMovements.quantity,
+    })
+    .from(inventoryMovements)
+    .where(
+      and(
+        eq(inventoryMovements.referenceId, id),
+        eq(inventoryMovements.type, 'sale'),
+      ),
+    )
+
+  const warehouseIds = [...new Set(saleMovements.map((movement) => movement.warehouseId))]
+  const stockByKey = new Map<string, number>()
+
+  for (const warehouseId of warehouseIds) {
+    const productIds = [
+      ...new Set(
+        saleMovements
+          .filter((movement) => movement.warehouseId === warehouseId)
+          .map((movement) => movement.productId),
+      ),
+    ]
+    const stock = await readStock(db, warehouseId, productIds)
+    for (const [productId, balance] of stock) {
+      stockByKey.set(`${warehouseId}:${productId}`, balance.quantity)
+    }
+  }
+
+  const inventoryStatements = buildStockStatements(
+    db,
+    saleMovements.map((movement) => ({
+      warehouseId: movement.warehouseId,
+      productId: movement.productId,
+      type: 'sale_cancel' as const,
+      quantity: -movement.quantity,
+      balanceAfter:
+        (stockByKey.get(`${movement.warehouseId}:${movement.productId}`) ?? 0) -
+        movement.quantity,
+      referenceType: 'sale' as const,
+      referenceId: id,
+      partnerId: sale.partnerId,
+      partnerName: sale.partnerName,
+      note: reason ?? 'Venta anulada',
+      createdBy: session.user.id,
+      createdByName: session.user.name,
+    })),
+  )
 
   await db.batch([
     db
@@ -762,6 +1399,7 @@ salesRoutes.post('/:id/cancel', jsonBody(cancelSaleSchema), async (c) => {
         voidReason: reason ?? 'Venta anulada',
       })
       .where(and(eq(salePayments.saleId, id), eq(salePayments.status, 'confirmed'))),
+    ...inventoryStatements,
   ] as never)
 
   await writeAudit(c, {
@@ -769,8 +1407,8 @@ salesRoutes.post('/:id/cancel', jsonBody(cancelSaleSchema), async (c) => {
     entityType: 'sale',
     entityId: id,
     partnerId: sale.partnerId,
-    description: `Anuló la venta ${id} del aliado ${sale.partnerName}.`,
-    metadata: { reason },
+    description: `Anuló la venta ${id} del cliente ${sale.partnerName}.`,
+    metadata: { reason, reversedInventoryMovements: saleMovements.length },
   })
 
   const detail = await findSaleDetail(c, id)

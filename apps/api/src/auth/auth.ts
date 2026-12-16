@@ -11,7 +11,7 @@ export function createAuth(env: AppEnv['Bindings']) {
   const baseURL = env.BETTER_AUTH_URL || env.APP_URL || undefined
 
   return betterAuth({
-    appName: 'Eco Master Backoffice',
+    appName: 'Eco Master Portal Comercial',
     ...(baseURL ? { baseURL } : {}),
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [env.APP_URL, env.BETTER_AUTH_URL].filter(Boolean),

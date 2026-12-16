@@ -18,6 +18,7 @@ export type ExchangeRateSyncResult =
       eurRate: number
       rawUsd: string
       rawEur: string
+      via: BcvRateSnapshot['via']
       scrapedAt: string
     }
 
@@ -156,6 +157,7 @@ export async function syncExchangeRate(
         today,
         usdRate: snapshot.usdRate,
         eurRate: snapshot.eurRate,
+        via: snapshot.via,
       },
     )
   }
@@ -167,6 +169,7 @@ export async function syncExchangeRate(
     eurRate: snapshot.eurRate,
     rawUsd: snapshot.rawUsd,
     rawEur: snapshot.rawEur,
+    via: snapshot.via,
     scrapedAt: snapshot.scrapedAt.toISOString(),
   }
 }

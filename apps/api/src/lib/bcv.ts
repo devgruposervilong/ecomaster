@@ -1,5 +1,13 @@
 const BCV_URL = 'https://www.bcv.org.ve/'
+const WAYBACK_AVAILABLE_URL = 'https://archive.org/wayback/available'
+const WAYBACK_WEB_URL = 'https://web.archive.org/web'
 const DEFAULT_TIMEOUT_MS = 15_000
+const WAYBACK_AVAILABLE_TIMEOUT_MS = 10_000
+const WAYBACK_SNAPSHOT_TIMEOUT_MS = 30_000
+// Wayback captura el BCV varias veces al día. Si la copia más reciente es más
+// vieja que esto, preferimos fallar y reintentar en el siguiente cron antes que
+// guardar una tasa potencialmente desactualizada.
+const WAYBACK_MAX_AGE_MS = 12 * 60 * 60 * 1000
 
 const BROWSER_HEADERS = {
   accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -12,6 +20,13 @@ const BROWSER_HEADERS = {
 
 export type BcvRateSource = 'bcv'
 
+/**
+ * `direct` es la página oficial. `wayback` es una copia exacta de esa misma
+ * página servida por Internet Archive, usada cuando Cloudflare no puede validar
+ * la cadena TLS incompleta del BCV.
+ */
+export type BcvRateVia = 'direct' | 'wayback'
+
 export type BcvRateSnapshot = {
   date: string
   usdRate: number
@@ -19,6 +34,7 @@ export type BcvRateSnapshot = {
   rawUsd: string
   rawEur: string
   source: BcvRateSource
+  via: BcvRateVia
   scrapedAt: Date
 }
 
@@ -30,6 +46,7 @@ export type BcvErrorCode =
   | 'BCV_PARSE_ERROR'
   | 'BCV_INVALID_RATE'
   | 'BCV_INVALID_DATE'
+  | 'BCV_FALLBACK_FAILED'
 
 export class BcvScrapeError extends Error {
   readonly code: BcvErrorCode
@@ -189,7 +206,7 @@ function extractDate(html: string) {
   return parseBcvDate(content)
 }
 
-export function parseBcvHtml(html: string): Omit<BcvRateSnapshot, 'scrapedAt'> {
+export function parseBcvHtml(html: string): Omit<BcvRateSnapshot, 'scrapedAt' | 'via'> {
   if (!html.trim()) {
     throw new BcvScrapeError('BCV_EMPTY_RESPONSE', 'El BCV devolvió una página vacía.')
   }
@@ -207,17 +224,74 @@ export function parseBcvHtml(html: string): Omit<BcvRateSnapshot, 'scrapedAt'> {
   }
 }
 
-export async function fetchBcvSnapshot(
-  options: { fetcher?: typeof fetch; timeoutMs?: number } = {},
-) {
-  const fetcher = options.fetcher ?? fetch
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  const scrapedAt = new Date()
+type BcvHtmlSnapshot = Omit<BcvRateSnapshot, 'scrapedAt'>
 
+type WaybackAvailableResponse = {
+  archived_snapshots?: {
+    closest?: {
+      available?: boolean
+      status?: string
+      timestamp?: string
+      url?: string
+    }
+  }
+}
+
+function errorDetails(error: unknown) {
+  if (error instanceof BcvScrapeError) {
+    return {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+    }
+  }
+
+  return {
+    code: 'UNEXPECTED_ERROR',
+    message: error instanceof Error ? error.message : String(error),
+  }
+}
+
+function waybackTimestamp(date: Date) {
+  return date.toISOString().replace(/[-:T]/g, '').slice(0, 14)
+}
+
+function parseWaybackTimestamp(value: string) {
+  const parsed = new Date(
+    Date.UTC(
+      Number(value.slice(0, 4)),
+      Number(value.slice(4, 6)) - 1,
+      Number(value.slice(6, 8)),
+      Number(value.slice(8, 10)),
+      Number(value.slice(10, 12)),
+      Number(value.slice(12, 14)),
+    ),
+  )
+
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().replace(/[-:T]/g, '').slice(0, 14) !== value
+  ) {
+    throw new BcvScrapeError(
+      'BCV_FALLBACK_FAILED',
+      'El archivo web devolvió una fecha de captura inválida.',
+      { value },
+    )
+  }
+
+  return parsed
+}
+
+async function fetchDirectBcvSnapshot(
+  fetcher: typeof fetch,
+  timeoutMs: number,
+): Promise<BcvHtmlSnapshot> {
   let response: Response
 
   try {
-    response = await fetcher(BCV_URL, {
+    // El query param evita que el caché de Drupal del BCV sirva una copia
+    // vieja de la página cuando el sitio vuelva a responder.
+    response = await fetcher(`${BCV_URL}?_=${Date.now()}`, {
       headers: BROWSER_HEADERS,
       redirect: 'follow',
       signal: AbortSignal.timeout(timeoutMs),
@@ -257,6 +331,195 @@ export async function fetchBcvSnapshot(
 
   return {
     ...parseBcvHtml(html),
-    scrapedAt,
-  } satisfies BcvRateSnapshot
+    via: 'direct',
+  }
+}
+
+async function fetchWaybackBcvSnapshot(
+  fetcher: typeof fetch,
+  scrapedAt: Date,
+): Promise<BcvHtmlSnapshot> {
+  const timestamp = waybackTimestamp(scrapedAt)
+  const availableUrl = `${WAYBACK_AVAILABLE_URL}?url=${encodeURIComponent(BCV_URL)}&timestamp=${timestamp}`
+
+  let available: Response
+
+  try {
+    available = await fetcher(availableUrl, {
+      headers: { accept: 'application/json' },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(WAYBACK_AVAILABLE_TIMEOUT_MS),
+    })
+  } catch (error) {
+    throw new BcvScrapeError(
+      'BCV_FALLBACK_FAILED',
+      'No pudimos consultar el archivo web del BCV.',
+      {
+        cause: error instanceof Error ? error.message : String(error),
+        source: 'wayback-available',
+      },
+    )
+  }
+
+  if (!available.ok) {
+    throw new BcvScrapeError(
+      'BCV_FALLBACK_FAILED',
+      'El archivo web respondió con un estado HTTP no exitoso.',
+      {
+        status: available.status,
+        statusText: available.statusText,
+        source: 'wayback-available',
+      },
+    )
+  }
+
+  let data: WaybackAvailableResponse
+
+  try {
+    data = (await available.json()) as WaybackAvailableResponse
+  } catch (error) {
+    throw new BcvScrapeError(
+      'BCV_FALLBACK_FAILED',
+      'No pudimos leer la respuesta del archivo web.',
+      {
+        cause: error instanceof Error ? error.message : String(error),
+        source: 'wayback-available',
+      },
+    )
+  }
+
+  const closest = data.archived_snapshots?.closest
+
+  if (
+    !closest?.available ||
+    closest.status !== '200' ||
+    !closest.timestamp ||
+    !/^\d{14}$/.test(closest.timestamp)
+  ) {
+    throw new BcvScrapeError(
+      'BCV_FALLBACK_FAILED',
+      'El archivo web no tiene una copia disponible de la página del BCV.',
+      {
+        available: Boolean(closest?.available),
+        status: closest?.status,
+        timestamp: closest?.timestamp,
+        source: 'wayback-available',
+      },
+    )
+  }
+
+  const capturedAt = parseWaybackTimestamp(closest.timestamp)
+  const ageMs = Math.max(0, scrapedAt.getTime() - capturedAt.getTime())
+
+  if (ageMs > WAYBACK_MAX_AGE_MS) {
+    throw new BcvScrapeError(
+      'BCV_FALLBACK_FAILED',
+      'La copia más reciente del BCV en el archivo web es demasiado antigua.',
+      {
+        capturedAt: capturedAt.toISOString(),
+        ageHours: Number((ageMs / 3_600_000).toFixed(1)),
+        source: 'wayback',
+      },
+    )
+  }
+
+  const snapshotUrl = `${WAYBACK_WEB_URL}/${closest.timestamp}id_/${BCV_URL}`
+  let response: Response
+
+  try {
+    response = await fetcher(snapshotUrl, {
+      headers: BROWSER_HEADERS,
+      redirect: 'follow',
+      signal: AbortSignal.timeout(WAYBACK_SNAPSHOT_TIMEOUT_MS),
+    })
+  } catch (error) {
+    throw new BcvScrapeError(
+      'BCV_FALLBACK_FAILED',
+      'No pudimos descargar la copia del BCV desde el archivo web.',
+      {
+        cause: error instanceof Error ? error.message : String(error),
+        source: 'wayback',
+        snapshotUrl,
+      },
+    )
+  }
+
+  let html: string
+
+  try {
+    html = await response.text()
+  } catch (error) {
+    throw new BcvScrapeError(
+      'BCV_FALLBACK_FAILED',
+      'No pudimos leer la copia del BCV desde el archivo web.',
+      {
+        cause: error instanceof Error ? error.message : String(error),
+        source: 'wayback',
+      },
+    )
+  }
+
+  if (!response.ok) {
+    throw new BcvScrapeError(
+      'BCV_FALLBACK_FAILED',
+      'El archivo web respondió con un estado HTTP no exitoso al descargar el BCV.',
+      {
+        status: response.status,
+        statusText: response.statusText,
+        source: 'wayback',
+        snapshotUrl,
+      },
+    )
+  }
+
+  return {
+    ...parseBcvHtml(html),
+    via: 'wayback',
+  }
+}
+
+/**
+ * Intenta primero contra la página oficial. Si Cloudflare rechaza el certificado
+ * incompleto del BCV (HTTP 526), usa una copia reciente de la misma página que
+ * Internet Archive sirve con una cadena TLS válida.
+ */
+export async function fetchBcvSnapshot(
+  options: { fetcher?: typeof fetch; timeoutMs?: number } = {},
+): Promise<BcvRateSnapshot> {
+  const fetcher = options.fetcher ?? fetch
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const scrapedAt = new Date()
+
+  try {
+    return {
+      ...(await fetchDirectBcvSnapshot(fetcher, timeoutMs)),
+      scrapedAt,
+    }
+  } catch (directError) {
+    try {
+      const snapshot = await fetchWaybackBcvSnapshot(fetcher, scrapedAt)
+
+      console.warn(
+        JSON.stringify({
+          event: 'bcv.fetch_fallback',
+          via: 'wayback',
+          directError: errorDetails(directError),
+        }),
+      )
+
+      return {
+        ...snapshot,
+        scrapedAt,
+      }
+    } catch (fallbackError) {
+      throw new BcvScrapeError(
+        'BCV_FALLBACK_FAILED',
+        'No pudimos obtener la tasa del BCV ni directamente ni desde el archivo web.',
+        {
+          direct: errorDetails(directError),
+          fallback: errorDetails(fallbackError),
+        },
+      )
+    }
+  }
 }
