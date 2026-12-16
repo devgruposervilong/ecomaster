@@ -1,5 +1,13 @@
-import { ChevronDown, Minus, Plus, ReceiptText, Store, Trash2, UserRound } from 'lucide-react'
-import type { CatalogProduct, Currency, DiscountType } from '@ecomaster/shared'
+import { CalendarDays, ChevronDown, Minus, Plus, ReceiptText, Store, Trash2, UserRound, Warehouse } from 'lucide-react'
+import type {
+  CatalogProduct,
+  Currency,
+  DiscountType,
+  SalesEvent,
+  SaleCustomerType,
+  SaleSellerOption,
+  WarehouseOption,
+} from '@ecomaster/shared'
 import { DISCOUNT_TYPE_LABELS } from '@ecomaster/shared'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { formatAmount, formatDate } from '@/lib/format'
+import { formatAmount, formatDate, formatRate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { PreviewAmounts } from '@/lib/sale-preview'
 import type { SalesPartnerOption } from '@/lib/queries'
@@ -42,6 +50,22 @@ export function PosCart({
   partnerOptions,
   canSelectPartner,
   onPartnerChange,
+  saleDate,
+  maxSaleDate,
+  onSaleDateChange,
+  rateLoading = false,
+  sellers = [],
+  sellerId = '',
+  onSellerChange,
+  warehouses = [],
+  warehouseId = '',
+  onWarehouseChange,
+  customerName = 'Consumidor final',
+  customerType = 'final_consumer',
+  events = [],
+  eventId = '',
+  onEventChange,
+  onCreateEvent,
   lines,
   manualPrices,
   onQuantityChange,
@@ -66,6 +90,22 @@ export function PosCart({
   partnerOptions: SalesPartnerOption[]
   canSelectPartner: boolean
   onPartnerChange: (partnerId: string) => void
+  saleDate: string
+  maxSaleDate: string
+  onSaleDateChange: (date: string) => void
+  rateLoading?: boolean
+  sellers?: SaleSellerOption[]
+  sellerId?: string
+  onSellerChange?: (sellerId: string) => void
+  warehouses?: WarehouseOption[]
+  warehouseId?: string
+  onWarehouseChange?: (warehouseId: string) => void
+  customerName?: string
+  customerType?: SaleCustomerType
+  events?: SalesEvent[]
+  eventId?: string
+  onEventChange?: (eventId: string) => void
+  onCreateEvent?: () => void
   lines: PosLine[]
   manualPrices: Record<string, string>
   onQuantityChange: (productId: string, quantity: number) => void
@@ -92,6 +132,14 @@ export function PosCart({
   const missingManual = lines.some(
     (line) => line.manual && (manualPrices[line.product.id] ?? '').trim() === '',
   )
+  const rateValue = currency === 'EUR' ? eurRate : usdRate
+  const rateCurrency = currency === 'EUR' ? 'EUR' : 'USD'
+  const customerLabel = customerType === 'employee' ? `Empleado · ${customerName}` : customerName
+  const rateLabel = rateLoading
+    ? 'Consultando tasa BCV…'
+    : rateValue
+      ? `Tasa BCV ${formatRate(rateValue)}${rateDate ? ` · ${formatDate(rateDate)}` : ''}`
+      : 'Sin tasa para la fecha'
 
   return (
     <div
@@ -100,18 +148,13 @@ export function PosCart({
         className,
       )}
     >
-      <div className="space-y-2.5 border-b border-black/10 px-4 py-3.5">
+      <div className="space-y-1.5 border-b border-black/10 px-3 py-2">
         <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <p className="truncate text-[13px] font-semibold text-[#0A0A0A]">Venta actual</p>
-              <span className="inline-flex shrink-0 items-center rounded-full bg-black/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-black/50">
-                {itemCount} {itemCount === 1 ? 'producto' : 'productos'}
-              </span>
-            </div>
-            <p className="mt-0.5 truncate text-[11px] text-black/40">
-              {partner ? `${partner.channelName} · ${partner.currency}` : 'Selecciona el aliado'}
-            </p>
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <p className="truncate text-[13px] font-semibold text-[#0A0A0A]">Venta actual</p>
+            <span className="inline-flex shrink-0 items-center rounded-full bg-black/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-black/50">
+              {itemCount} {itemCount === 1 ? 'producto' : 'productos'}
+            </span>
           </div>
           <Button
             type="button"
@@ -119,7 +162,7 @@ export function PosCart({
             size="icon-sm"
             onClick={onNewSale}
             disabled={lines.length === 0}
-            className="rounded-lg text-black/40 hover:text-[#0A0A0A]"
+            className="size-7 rounded-lg text-black/40 hover:text-[#0A0A0A]"
             aria-label="Empezar una venta nueva"
             title="Empezar una venta nueva"
           >
@@ -130,10 +173,13 @@ export function PosCart({
         {partner ? (
           canSelectPartner ? (
             <Select value={partner.id} onValueChange={onPartnerChange}>
-              <SelectTrigger className="h-10 w-full rounded-xl border-black/12 bg-black/[0.02] text-[12.5px]">
-                <span className="flex min-w-0 items-center gap-2">
+              <SelectTrigger
+                className="h-8 w-full rounded-lg border-black/12 bg-black/[0.02] px-2.5 text-[11.5px]"
+                aria-label="Cliente de la venta"
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
                   <Store className="size-3.5 shrink-0 text-black/40" />
-                  <SelectValue placeholder="Selecciona un aliado" />
+                  <SelectValue placeholder="Selecciona un cliente" />
                 </span>
               </SelectTrigger>
               <SelectContent>
@@ -145,25 +191,152 @@ export function PosCart({
               </SelectContent>
             </Select>
           ) : (
-            <div className="flex items-center gap-2 rounded-xl border border-black/10 bg-black/[0.02] px-3 py-2">
+            <div className="flex h-8 items-center gap-1.5 rounded-lg border border-black/10 bg-black/[0.02] px-2.5">
               <Store className="size-3.5 shrink-0 text-black/40" />
-              <div className="min-w-0">
-                <p className="truncate text-[12.5px] font-medium text-[#0A0A0A]">{partner.name}</p>
-                <p className="truncate text-[10.5px] text-black/40">{partner.channelName}</p>
-              </div>
+              <p className="truncate text-[11.5px] font-medium text-[#0A0A0A]">{partner.name}</p>
+              <p className="truncate text-[10px] text-black/40">· {partner.channelName}</p>
             </div>
           )
         ) : (
-          <p className="rounded-xl border border-dashed border-black/15 px-3 py-2 text-[11.5px] text-black/45">
-            Elige un aliado para cargar su canal de precios.
+          <p className="flex h-8 items-center rounded-lg border border-dashed border-black/15 px-2.5 text-[11px] text-black/45">
+            Elige un cliente para cargar su canal de precios.
           </p>
         )}
 
-        <div className="flex items-center gap-2 rounded-xl bg-black/[0.02] px-3 py-2">
-          <UserRound className="size-3.5 shrink-0 text-black/35" />
-          <p className="flex-1 text-[11.5px] text-black/50">Consumidor final</p>
-          <span className="text-[10px] text-black/30">Sin cliente asignado</span>
+        <div className="flex h-8 items-center gap-2 rounded-lg border border-black/12 bg-black/[0.02] px-2.5">
+          <CalendarDays className="size-3.5 shrink-0 text-black/40" />
+          <input
+            type="date"
+            value={saleDate}
+            max={maxSaleDate}
+            onChange={(event) => {
+              if (event.target.value) onSaleDateChange(event.target.value)
+            }}
+            aria-label="Fecha de la venta"
+            title="Fecha de la venta"
+            className="h-7 min-w-0 flex-1 bg-transparent text-[11px] font-medium tabular-nums text-[#0A0A0A] outline-none"
+          />
+          <span
+            className={cn(
+              'shrink-0 text-[10px] font-medium tabular-nums',
+              rateLoading || rateValue ? 'text-black/50' : 'text-amber-700',
+            )}
+            title={
+              rateDate
+                ? `Tasa BCV ${rateCurrency} del ${formatDate(rateDate)}`
+                : `Tasa BCV ${rateCurrency}`
+            }
+          >
+            {rateLoading
+              ? 'Tasa…'
+              : rateValue
+                ? `Bs. ${formatRate(rateValue)}`
+                : 'Sin tasa'}
+          </span>
         </div>
+
+        <div className={cn('grid gap-1.5', warehouses.length > 0 ? 'grid-cols-2' : 'grid-cols-1')}>
+          {onSellerChange && sellers.length > 1 ? (
+            <Select value={sellerId} onValueChange={onSellerChange}>
+              <SelectTrigger
+                className="h-8 w-full rounded-lg border-black/12 bg-black/[0.02] px-2.5 text-[11px]"
+                aria-label="Vendedor de la venta"
+                title="Vendedor de la venta"
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <UserRound className="size-3.5 shrink-0 text-black/40" />
+                  <SelectValue placeholder="Vendedor" />
+                </span>
+              </SelectTrigger>
+              <SelectContent>
+                {sellers.map((seller) => (
+                  <SelectItem key={seller.id} value={seller.id}>
+                    {seller.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <div className="flex h-8 items-center gap-1.5 rounded-lg border border-black/12 bg-black/[0.02] px-2.5">
+              <UserRound className="size-3.5 shrink-0 text-black/40" />
+              <p className="truncate text-[11px] font-medium text-[#0A0A0A]">
+                {sellers.find((seller) => seller.id === sellerId)?.name ?? 'Usuario actual'}
+              </p>
+            </div>
+          )}
+
+          {warehouses.length > 0 ? (
+            onWarehouseChange ? (
+              <Select value={warehouseId} onValueChange={onWarehouseChange}>
+                <SelectTrigger
+                  className="h-8 w-full rounded-lg border-black/12 bg-black/[0.02] px-2.5 text-[11px]"
+                  aria-label="Almacén de la venta"
+                  title="Almacén de la venta"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Warehouse className="size-3.5 shrink-0 text-black/40" />
+                    <SelectValue placeholder="Almacén" />
+                  </span>
+                </SelectTrigger>
+                <SelectContent>
+                  {warehouses.map((warehouse) => (
+                    <SelectItem key={warehouse.id} value={warehouse.id}>
+                      {warehouse.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <div className="flex h-8 items-center gap-1.5 rounded-lg border border-black/12 bg-black/[0.02] px-2.5">
+                <Warehouse className="size-3.5 shrink-0 text-black/40" />
+                <p className="truncate text-[11px] font-medium text-[#0A0A0A]">
+                  {warehouses.find((warehouse) => warehouse.id === warehouseId)?.name ??
+                    warehouses[0]?.name}
+                </p>
+              </div>
+            )
+          ) : null}
+        </div>
+
+        {onEventChange ? (
+          <div className="flex items-center gap-1.5">
+            <Select
+              value={eventId || 'none'}
+              onValueChange={(value) => onEventChange(value === 'none' ? '' : value)}
+            >
+              <SelectTrigger
+                className="h-8 w-full rounded-lg border-black/12 bg-black/[0.02] px-2.5 text-[11px]"
+                aria-label="Evento de la venta"
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <CalendarDays className="size-3.5 shrink-0 text-black/40" />
+                  <SelectValue placeholder="Sin evento" />
+                </span>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Sin evento</SelectItem>
+                {events.map((option) => (
+                  <SelectItem key={option.id} value={option.id}>
+                    {option.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {onCreateEvent ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={onCreateEvent}
+                className="size-8 shrink-0 rounded-lg border-black/12"
+                aria-label="Crear evento"
+                title="Crear evento"
+              >
+                <Plus className="size-3.5" />
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {lines.length === 0 ? (
@@ -185,7 +358,7 @@ export function PosCart({
           </Button>
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-3.5">
           {lines.map((line) => {
             const lineTotal = line.price * line.quantity
             const lineVes = vesTotal(lineTotal, currency, usdRate, eurRate)
@@ -193,7 +366,7 @@ export function PosCart({
             return (
               <div
                 key={line.product.id}
-                className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 border-b border-black/[0.06] py-3 last:border-b-0"
+                className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2.5 border-b border-black/[0.06] py-2.5 last:border-b-0"
               >
                 <div className="flex self-center items-center gap-1.5">
                   <button
@@ -239,7 +412,10 @@ export function PosCart({
                 </div>
 
                 <div className="min-w-0">
-                  <p className="line-clamp-3 min-h-[48px] text-[12px] font-medium leading-[1.4] text-[#0A0A0A]">
+                  <p
+                    className="line-clamp-2 min-h-[34px] text-[12px] font-medium leading-[1.35] text-[#0A0A0A]"
+                    title={line.product.name}
+                  >
                     {line.product.name}
                   </p>
                   <p className="mt-0.5 flex items-center gap-1 text-[10px] text-black/35">
@@ -251,9 +427,7 @@ export function PosCart({
                     ) : null}
                   </p>
                   <p className="mt-0.5 text-[10.5px] tabular-nums text-black/45">
-                    {line.manual
-                      ? 'Precio manual'
-                      : `${formatAmount(line.price, currency)} c/u`}
+                    {line.manual ? 'Precio manual' : `${formatAmount(line.price, currency)} c/u`}
                   </p>
                 </div>
 
@@ -288,15 +462,15 @@ export function PosCart({
         </div>
       )}
 
-      <div className="border-t border-black/10 px-4 py-3">
+      <div className="border-t border-black/10 px-3.5 py-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11.5px] text-black/45">Subtotal</span>
-          <span className="text-[12.5px] tabular-nums text-[#0A0A0A]">
+          <span className="text-[11px] text-black/45">Subtotal</span>
+          <span className="text-[12px] tabular-nums text-[#0A0A0A]">
             {formatAmount(amounts?.subtotal ?? 0, currency)}
           </span>
         </div>
 
-        <div className="mt-2 flex items-center gap-1.5">
+        <div className="mt-1.5 flex items-center gap-1.5">
           <Select
             value={discountType}
             onValueChange={(value) => onDiscountTypeChange(value as DiscountType)}
@@ -321,19 +495,19 @@ export function PosCart({
             aria-label="Valor del descuento"
             className="h-8 flex-1 rounded-lg border-black/12 text-right text-[11.5px] tabular-nums"
           />
-          <span className="w-14 shrink-0 text-right text-[11.5px] tabular-nums text-black/50">
+          <span className="w-14 shrink-0 text-right text-[11px] tabular-nums text-black/50">
             {discountType === 'none' ? '—' : formatAmount(amounts?.discount ?? 0, currency)}
           </span>
         </div>
 
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="text-[11.5px] text-black/45">IVA</span>
-          <span className="text-[12.5px] tabular-nums text-[#0A0A0A]">
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          <span className="text-[11px] text-black/45">IVA</span>
+          <span className="text-[12px] tabular-nums text-[#0A0A0A]">
             {formatAmount(amounts?.iva ?? 0, currency)}
           </span>
         </div>
 
-        <div className="mt-3 flex items-end justify-between gap-3 border-t border-black/10 pt-3">
+        <div className="mt-2.5 flex items-end justify-between gap-3 border-t border-black/10 pt-2.5">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
               Total
@@ -342,16 +516,14 @@ export function PosCart({
               {formatAmount(total, currency)}
             </p>
           </div>
-          {totalVes !== null ? (
-            <div className="text-right">
+          <div className="text-right">
+            {totalVes !== null ? (
               <p className="text-[11.5px] tabular-nums text-black/45">
                 {formatAmount(totalVes, 'VES')}
               </p>
-              {rateDate ? (
-                <p className="text-[9.5px] text-black/30">Tasa BCV {formatDate(rateDate)}</p>
-              ) : null}
-            </div>
-          ) : null}
+            ) : null}
+            {rateLabel ? <p className="text-[9.5px] text-black/35">{rateLabel}</p> : null}
+          </div>
         </div>
 
         {missingManual ? (
@@ -364,14 +536,14 @@ export function PosCart({
           type="button"
           onClick={onCheckout}
           disabled={cobrarDisabled}
-          className="mt-3 h-12 w-full rounded-xl bg-[#BCD86C] text-[14px] font-semibold text-[#0A0A0A] hover:bg-[#BCD86C]/85 disabled:bg-black/[0.06] disabled:text-black/30"
+          className="mt-2.5 h-11 w-full rounded-xl bg-[#BCD86C] text-[14px] font-semibold text-[#0A0A0A] hover:bg-[#BCD86C]/85 disabled:bg-black/[0.06] disabled:text-black/30"
         >
           Cobrar
         </Button>
         <button
           type="button"
           onClick={onFocusSearch}
-          className="mt-2.5 flex w-full items-center justify-center gap-1 text-[11px] text-black/40 transition-colors hover:text-[#0A0A0A]"
+          className="mt-2 flex w-full items-center justify-center gap-1 text-[11px] text-black/40 transition-colors hover:text-[#0A0A0A]"
         >
           <ChevronDown className="size-3 rotate-180" />
           Seguir agregando productos

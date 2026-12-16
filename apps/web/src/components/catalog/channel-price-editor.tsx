@@ -8,17 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { apiFetch, errorMessage, jsonBody } from '@/lib/api'
 import { currencySymbol, formatAmount } from '@/lib/format'
-
-function toInputValue(price: number | null) {
-  return price === null ? '' : price.toFixed(2).replace('.', ',')
-}
-
-function parsePrice(value: string) {
-  const normalized = value.trim().replace(',', '.')
-  if (!normalized) return null
-  const parsed = Number(normalized)
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
-}
+import { parsePriceInput, toPriceInput } from '@/lib/price'
 
 /**
  * Editor inline de disponibilidad y precios por canal. Se usa en la tabla de
@@ -27,10 +17,12 @@ function parsePrice(value: string) {
 export function ProductChannelPrices({
   product,
   onHistory,
+  onOpenChannel,
   readOnly = false,
 }: {
   product: CatalogProduct
   onHistory?: (channelId: string) => void
+  onOpenChannel?: (channelId: string) => void
   readOnly?: boolean
 }) {
   if (product.prices.length === 0) {
@@ -45,6 +37,7 @@ export function ProductChannelPrices({
           product={product}
           entry={entry}
           onHistory={onHistory}
+          onOpenChannel={onOpenChannel}
           readOnly={readOnly}
         />
       ))}
@@ -56,20 +49,22 @@ function ChannelPriceRow({
   product,
   entry,
   onHistory,
+  onOpenChannel,
   readOnly,
 }: {
   product: CatalogProduct
   entry: ProductChannelPrice
   onHistory?: (channelId: string) => void
+  onOpenChannel?: (channelId: string) => void
   readOnly: boolean
 }) {
   const queryClient = useQueryClient()
-  const [value, setValue] = useState(toInputValue(entry.price))
+  const [value, setValue] = useState(toPriceInput(entry.price))
   const [saving, setSaving] = useState(false)
   const busy = useRef(false)
 
   useEffect(() => {
-    setValue(toInputValue(entry.price))
+    setValue(toPriceInput(entry.price))
   }, [entry.price, entry.itemId])
 
   async function invalidate() {
@@ -82,10 +77,10 @@ function ChannelPriceRow({
   async function commit() {
     if (busy.current) return
 
-    const parsed = parsePrice(value)
+    const parsed = parsePriceInput(value)
     if (parsed === undefined) {
       toast.error('Usa un precio válido')
-      setValue(toInputValue(entry.price))
+      setValue(toPriceInput(entry.price))
       return
     }
 
@@ -120,7 +115,7 @@ function ChannelPriceRow({
       await invalidate()
     } catch (error) {
       toast.error(errorMessage(error))
-      setValue(toInputValue(entry.price))
+      setValue(toPriceInput(entry.price))
     } finally {
       busy.current = false
       setSaving(false)
@@ -174,12 +169,23 @@ function ChannelPriceRow({
           className="shrink-0"
         />
 
-        <span
-          className="w-[68px] shrink-0 truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-black/45"
-          title={entry.channelName}
-        >
-          {entry.channelName}
-        </span>
+        {onOpenChannel ? (
+          <button
+            type="button"
+            onClick={() => onOpenChannel(entry.channelId)}
+            className="w-[68px] shrink-0 truncate text-left text-[10px] font-semibold uppercase tracking-[0.12em] text-black/45 transition-colors hover:text-[#0A0A0A] hover:underline"
+            title={`Abrir lista de precios de ${entry.channelName}`}
+          >
+            {entry.channelName}
+          </button>
+        ) : (
+          <span
+            className="w-[68px] shrink-0 truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-black/45"
+            title={entry.channelName}
+          >
+            {entry.channelName}
+          </span>
+        )}
 
         {readOnly ? (
           <span className="w-[90px] shrink-0 whitespace-nowrap text-right text-[12px] tabular-nums text-[#0A0A0A]">

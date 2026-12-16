@@ -34,7 +34,7 @@ export function ComingSoon({
                 Estamos preparando este módulo.
               </h2>
               <p className="mt-3 max-w-md text-sm leading-6 text-black/55">
-                La estructura de accesos y aliados ya está lista. Este espacio se activará en la
+                La estructura de accesos y clientes ya está lista. Este espacio se activará en la
                 siguiente fase, manteniendo la misma trazabilidad para Profit.
               </p>
             </div>

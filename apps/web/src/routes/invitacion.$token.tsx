@@ -53,7 +53,7 @@ function InvitationPage() {
         })
 
         await queryClient.invalidateQueries({ queryKey: ['me'] })
-        toast.success('Tu cuenta está lista. Bienvenido al backoffice.')
+        toast.success('Tu cuenta está lista. Bienvenido al Portal Comercial.')
         await navigate({ to: '/' })
       } catch (submitError) {
         setError(errorMessage(submitError))
@@ -64,9 +64,13 @@ function InvitationPage() {
   if (preview.isLoading) {
     return (
       <AuthShell
-        headline="Tu acceso al backoffice de Eco Master."
+        headline="Tu acceso al Portal Comercial de Eco Master."
         description="Estamos validando tu enlace de invitación."
-        bullets={['Enlace de un solo uso', 'Acceso aislado por aliado', 'Trazabilidad para Profit']}
+        bullets={[
+          'Enlace de un solo uso',
+          'Acceso aislado por cliente',
+          'Trazabilidad para Profit',
+        ]}
       >
         <div className="space-y-4">
           <Skeleton className="h-8 w-2/3 rounded-lg bg-black/[0.05]" />
@@ -121,10 +125,10 @@ function InvitationPage() {
   return (
     <AuthShell
       headline={`Bienvenido a ${scope}.`}
-      description="Completa tu nombre y crea una contraseña para activar tu acceso al backoffice. El enlace solo puede usarse una vez."
+      description="Completa tu nombre y crea una contraseña para activar tu acceso al Portal Comercial. El enlace solo puede usarse una vez."
       bullets={[
         `Acceso como ${ROLE_LABELS[invite.role]}`,
-        invite.partnerName ? 'Aislamiento por aliado' : 'Acceso global por módulos',
+        invite.partnerName ? 'Aislamiento por cliente' : 'Acceso global por módulos',
         'Válido hasta el ' + formatDate(invite.expiresAt),
       ]}
     >
@@ -138,7 +142,8 @@ function InvitationPage() {
         <p className="mt-2 text-sm leading-6 text-black/50">
           {invite.partnerName ? (
             <>
-              Te invitó <strong className="font-medium text-[#0A0A0A]">{invite.partnerName}</strong>.
+              Te invitó <strong className="font-medium text-[#0A0A0A]">{invite.partnerName}</strong>
+              .
             </>
           ) : (
             'Tu acceso es global y estará limitado a los módulos habilitados por el administrador.'

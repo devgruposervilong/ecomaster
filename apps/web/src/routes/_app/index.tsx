@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMe } from '@/lib/auth-context'
-import { firstName, formatDateTime, formatNumber, partnerTypeLabel } from '@/lib/format'
+import { firstName, formatDateTime, formatNumber } from '@/lib/format'
 import { dashboardQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { hasModuleAccess, isGlobalRole, ROLE_LABELS } from '@ecomaster/shared'
@@ -81,13 +81,13 @@ function DashboardPage() {
   const totalSales = data?.salesSeries.reduce((sum, point) => sum + point.value, 0) ?? 0
   const heroFacts = isGlobal
     ? [
-        { label: 'Aislamiento', value: 'Por aliado' },
+        { label: 'Aislamiento', value: 'Por cliente' },
         { label: 'Acceso', value: isAdmin ? 'Global' : 'Por módulos' },
         { label: 'Roles', value: isAdmin ? '4 niveles' : 'Colaborador' },
         { label: 'ERP', value: 'Profit-ready' },
       ]
     : [
-        { label: 'Aliado', value: me.partner?.name ?? 'Sin asignar' },
+        { label: 'Cliente', value: me.partner?.name ?? 'Sin asignar' },
         { label: 'Moneda', value: me.partner?.currency ?? '—' },
         { label: 'Acceso', value: 'Aislado' },
         { label: 'ERP', value: 'Profit-ready' },
@@ -105,10 +105,10 @@ function DashboardPage() {
           </h1>
           <p className="mt-1.5 text-sm text-black/50">
             {isAdmin
-              ? 'Este es el pulso de Eco Master y sus aliados comerciales.'
+              ? 'Este es el pulso de Eco Master y sus clientes.'
               : isGlobal
-                ? 'Este es el pulso consolidado de Eco Master y sus aliados.'
-                : `Este es el pulso de ${me.partner?.name ?? 'tu aliado'}.`}
+                ? 'Este es el pulso consolidado de Eco Master y sus clientes.'
+                : `Este es el pulso de ${me.partner?.name ?? 'tu cliente'}.`}
           </p>
         </div>
 
@@ -123,8 +123,8 @@ function DashboardPage() {
             Nueva venta
           </Button>
           <Button asChild className="rounded-xl bg-[#0A0A0A] text-white hover:bg-black/85">
-            <Link to={isAdmin ? '/admin/aliados' : '/ajustes'}>
-              {isAdmin ? 'Gestionar aliados' : 'Mi perfil'}
+            <Link to={isAdmin ? '/admin/clientes' : '/ajustes'}>
+              {isAdmin ? 'Gestionar clientes' : 'Mi perfil'}
               <ArrowUpRight className="size-4" />
             </Link>
           </Button>
@@ -149,10 +149,10 @@ function DashboardPage() {
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 px-3 py-1 text-[11px] text-white/65">
               <Sparkles className="size-3 text-[#BCD86C]" />
               {isAdmin
-                ? 'Fase 1 · Accesos y aliados'
+                ? 'Fase 1 · Accesos y clientes'
                 : isGlobal
                   ? 'Acceso global por módulos'
-                  : 'Backoffice de aliado'}
+                  : 'Portal Comercial de cliente'}
             </span>
             <h2 className="mt-5 max-w-2xl text-3xl font-semibold leading-[1.08] tracking-[-0.045em] md:text-[2.6rem]">
               {isGlobal
@@ -161,10 +161,10 @@ function DashboardPage() {
             </h2>
             <p className="mt-3 max-w-xl text-sm leading-6 text-white/55">
               {isAdmin
-                ? 'Administra quién entra, a qué aliado pertenece y qué puede hacer. Los módulos de ventas, inventario y finanzas se conectarán sobre esta misma estructura.'
+                ? 'Administra quién entra, a qué cliente pertenece y qué puede hacer. Los módulos de ventas, inventario y finanzas se conectan sobre esta misma estructura.'
                 : isGlobal
-                  ? 'Consulta la operación consolidada de los aliados dentro de los módulos que el administrador habilitó para tu usuario.'
-                  : `Consulta la información de ${me.partner?.name ?? 'tu aliado'} y prepárate para registrar ventas, inventario y finanzas con la misma trazabilidad de Eco Master.`}
+                  ? 'Consulta la operación consolidada de los clientes dentro de los módulos que el administrador habilitó para tu usuario.'
+                  : `Consulta la información de ${me.partner?.name ?? 'tu cliente'} y registra ventas con la misma trazabilidad de Eco Master.`}
             </p>
           </div>
 
@@ -223,7 +223,7 @@ function DashboardPage() {
           {isAdmin ? (
             <>
               <MetricCard
-                label="Aliados activos"
+                label="Clientes activos"
                 value={formatNumber(data.metrics.activePartners)}
                 hint="Con acceso habilitado"
                 icon={Handshake}
@@ -287,10 +287,10 @@ function DashboardPage() {
               {isAdmin ? (
                 <>
                   <QuickLink
-                    to="/admin/aliados"
+                    to="/admin/clientes"
                     icon={Handshake}
-                    title="Aliados"
-                    description="Crea y administra los socios comerciales."
+                    title="Clientes"
+                    description="Gestiona clientes comerciales, empleados y eventos."
                   />
                   <QuickLink
                     to="/admin/usuarios"
@@ -302,7 +302,7 @@ function DashboardPage() {
                     to="/catalogo"
                     icon={Package}
                     title="Catálogo"
-                    description="Productos, precios y categorías por aliado."
+                    description="Productos, precios y categorías por cliente."
                   />
                 </>
               ) : isGlobal ? (
@@ -335,7 +335,7 @@ function DashboardPage() {
                       to="/catalogo"
                       icon={Package}
                       title="Catálogo"
-                      description="Consulta los productos de todos los aliados."
+                      description="Consulta los productos de todos los clientes."
                     />
                   ) : null}
                 </>
@@ -343,17 +343,17 @@ function DashboardPage() {
                 <>
                   <div className="rounded-2xl border border-black/10 p-4">
                     <p className="text-xs font-medium uppercase tracking-[0.14em] text-black/35">
-                      Tu aliado
+                      Tu cliente
                     </p>
                     <p className="mt-2 text-base font-semibold text-[#0A0A0A]">
-                      {me.partner?.name ?? 'Sin aliado asignado'}
+                      {me.partner?.name ?? 'Sin cliente asignado'}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {me.partner ? (
                         <>
                           <StatusBadge status={me.partner.status} />
                           <span className="rounded-full border border-black/10 px-2.5 py-1 text-[11px] text-black/50">
-                            {partnerTypeLabel(me.partner.type)}
+                            {me.partner.clientTypeName}
                           </span>
                           <span className="rounded-full border border-black/10 px-2.5 py-1 text-[11px] text-black/50">
                             {me.partner.currency}
@@ -377,7 +377,7 @@ function DashboardPage() {
                       to="/catalogo"
                       icon={Package}
                       title="Catálogo"
-                      description="Consulta los productos y precios de tu aliado."
+                      description="Consulta los productos y precios de tu cliente."
                     />
                   ) : null}
                 </>
@@ -441,7 +441,7 @@ function DashboardPage() {
               <div className="rounded-2xl border border-dashed border-black/15 px-4 py-8 text-center">
                 <p className="text-sm font-medium text-[#0A0A0A]">Aún no hay actividad</p>
                 <p className="mt-1 text-xs leading-5 text-black/45">
-                  Las invitaciones, cambios de usuarios y aliados aparecerán aquí.
+                  Las invitaciones, cambios de usuarios y clientes aparecerán aquí.
                 </p>
               </div>
             )}
@@ -460,7 +460,7 @@ function DashboardPage() {
               {
                 icon: ShoppingCart,
                 title: 'Ventas',
-                description: 'Registro diario y cierres por aliado.',
+                description: 'Registro diario y cierres por cliente.',
               },
               {
                 icon: Boxes,

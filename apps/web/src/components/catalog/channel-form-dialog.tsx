@@ -96,10 +96,12 @@ export function ChannelFormDialog({
               <ListPlus className="size-4 text-[#0A0A0A]" />
             )}
           </div>
-          <DialogTitle>{isEditing ? 'Editar canal de precios' : 'Nuevo canal de precios'}</DialogTitle>
+          <DialogTitle>
+            {isEditing ? 'Editar canal de precios' : 'Nuevo canal de precios'}
+          </DialogTitle>
           <DialogDescription>
-            La moneda del canal debe coincidir con la de todos los aliados que lo usen. Varios
-            aliados pueden compartir el mismo canal.
+            La moneda del canal debe coincidir con la de todos los clientes que lo usen. Varios
+            clientes pueden compartir el mismo canal.
           </DialogDescription>
         </DialogHeader>
 
@@ -131,7 +133,7 @@ export function ChannelFormDialog({
               </Select>
               {isEditing ? (
                 <p className="text-[11px] leading-4 text-black/40">
-                  No se puede cambiar si el canal ya tiene aliados o ventas.
+                  No se puede cambiar si el canal ya tiene clientes o ventas.
                 </p>
               ) : null}
             </div>

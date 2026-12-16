@@ -28,9 +28,9 @@ export default defineConfig({
         'maskable-icon-512x512.png',
       ],
       manifest: {
-        name: 'Eco Master Backoffice',
+        name: 'Eco Master Portal Comercial',
         short_name: 'Eco Master',
-        description: 'Backoffice de aliados comerciales de Eco Master',
+        description: 'Portal comercial de clientes de Eco Master',
         theme_color: '#0A0A0A',
         background_color: '#0A0A0A',
         display: 'standalone',

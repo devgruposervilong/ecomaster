@@ -34,7 +34,7 @@ export function InviteLinkDialog({
   if (!invite) return null
 
   const scope = invite.partnerName ?? 'Eco Master · acceso global'
-  const message = `Hola, te comparto tu acceso al backoffice de Eco Master para ${scope}: ${url}. El enlace vence el ${formatDate(invite.expiresAt)}.`
+  const message = `Hola, te comparto tu acceso al Portal Comercial de Eco Master para ${scope}: ${url}. El enlace vence el ${formatDate(invite.expiresAt)}.`
 
   const copy = async () => {
     try {

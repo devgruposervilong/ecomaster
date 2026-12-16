@@ -21,7 +21,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { apiFetch, errorMessage } from '@/lib/api'
-import { formatAmount, formatDateTime } from '@/lib/format'
+import { formatAmount, formatDate, formatDateTime, formatNumber } from '@/lib/format'
 import { meQuery, saleQuery } from '@/lib/queries'
 
 function statusClass(status: string) {
@@ -63,6 +63,9 @@ export function SaleDetailDialog({
       await queryClient.invalidateQueries({ queryKey: ['sale', saleId] })
       await queryClient.invalidateQueries({ queryKey: ['sales'] })
       await queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      await queryClient.invalidateQueries({ queryKey: ['inventory-stock'] })
+      await queryClient.invalidateQueries({ queryKey: ['inventory-movements'] })
+      await queryClient.invalidateQueries({ queryKey: ['sales-report'] })
       toast.success('Venta anulada')
       setCancelOpen(false)
       setCancelReason('')
@@ -88,7 +91,7 @@ export function SaleDetailDialog({
             <DialogTitle>Detalle de la venta</DialogTitle>
             <DialogDescription>
               {data
-                ? `${data.partnerName} · ${formatDateTime(data.soldAt)}`
+                ? `${data.customerName} · ${formatDateTime(data.soldAt)}`
                 : 'Cargando la venta…'}
             </DialogDescription>
           </DialogHeader>
@@ -116,20 +119,43 @@ export function SaleDetailDialog({
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full bg-black/[0.04] px-2.5 py-1 text-[11px] text-black/55">
                   <CalendarDays className="size-3" />
-                  Tasa {data.rateDate}
+                  Tasa {formatDate(data.rateDate)}
                 </span>
                 <span className="rounded-full bg-black/[0.04] px-2.5 py-1 text-[11px] text-black/55">
                   {data.channelName} · {data.currency}
                 </span>
+                <span className="rounded-full bg-black/[0.04] px-2.5 py-1 text-[11px] text-black/55">
+                  Vendedor: {data.sellerName || '—'}
+                </span>
+                {data.warehouseName ? (
+                  <span className="rounded-full bg-black/[0.04] px-2.5 py-1 text-[11px] text-black/55">
+                    Almacén: {data.warehouseName}
+                  </span>
+                ) : null}
+                {data.eventName ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FFFBEB] px-2.5 py-1 text-[11px] font-medium text-[#92400E]">
+                    <CalendarDays className="size-3" />
+                    {data.eventName}
+                  </span>
+                ) : null}
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-2xl border border-black/10 p-4">
                   <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
-                    Aliado
+                    Cliente
                   </p>
-                  <p className="mt-2 text-sm font-medium text-[#0A0A0A]">{data.partnerName}</p>
-                  <p className="text-[11px] text-black/45">{data.partnerRif ?? 'Sin RIF'}</p>
+                  <p className="mt-2 text-sm font-medium text-[#0A0A0A]">{data.customerName}</p>
+                  <p className="text-[11px] text-black/45">
+                    {data.customerType === 'employee' ? 'Venta de empleado' : 'Consumidor final'}
+                  </p>
+                  <p className="mt-2 text-[11px] text-black/45">
+                    Aliado: {data.partnerName}
+                    {data.partnerRif ? ` · ${data.partnerRif}` : ''}
+                  </p>
+                  {data.eventName ? (
+                    <p className="mt-1 text-[11px] text-[#92400E]">Evento: {data.eventName}</p>
+                  ) : null}
                 </div>
                 <div className="rounded-2xl border border-black/10 p-4">
                   <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
@@ -197,6 +223,49 @@ export function SaleDetailDialog({
                 </table>
               </div>
 
+              {data.inventory?.length > 0 ? (
+                <div className="rounded-2xl border border-black/10 p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                    Inventario afectado
+                  </p>
+                  <p className="mt-1 text-[11px] text-black/45">
+                    Incluye los componentes descontados por promociones.
+                  </p>
+                  <div className="mt-3 space-y-2">
+                    {data.inventory.map((movement) => (
+                      <div
+                        key={movement.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-black/[0.07] px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-[12px] font-medium text-[#0A0A0A]">
+                            {movement.name}
+                          </p>
+                          <p className="text-[10.5px] text-black/40">
+                            {movement.sku} · {movement.warehouseName}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p
+                            className={
+                              movement.type === 'sale'
+                                ? 'text-[12.5px] font-semibold tabular-nums text-rose-700'
+                                : 'text-[12.5px] font-semibold tabular-nums text-emerald-700'
+                            }
+                          >
+                            {movement.quantity > 0 ? '+' : ''}
+                            {formatNumber(movement.quantity)}
+                          </p>
+                          <p className="text-[10px] tabular-nums text-black/40">
+                            Saldo {formatNumber(movement.balanceAfter)}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="rounded-2xl border border-black/10 p-4">
                   <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
@@ -218,18 +287,10 @@ export function SaleDetailDialog({
                       strong
                     />
                     {data.currency !== 'VES' ? (
-                      <TotalRow
-                        label="Total VES"
-                        value={vesAmounts?.total ?? 0}
-                        currency="VES"
-                      />
+                      <TotalRow label="Total VES" value={vesAmounts?.total ?? 0} currency="VES" />
                     ) : null}
                     {canSeeEur && data.currency !== 'EUR' ? (
-                      <TotalRow
-                        label="Total EUR"
-                        value={eurAmounts?.total ?? 0}
-                        currency="EUR"
-                      />
+                      <TotalRow label="Total EUR" value={eurAmounts?.total ?? 0} currency="EUR" />
                     ) : null}
                   </div>
                 </div>
@@ -257,7 +318,8 @@ export function SaleDetailDialog({
                           {payment.reference ? ` · ${payment.reference}` : ''}
                         </p>
                         <p className="text-[10.5px] text-black/35">
-                          {formatAmount(payment.amountVes, 'VES')} · {formatDateTime(payment.paidAt)}
+                          {formatAmount(payment.amountVes, 'VES')} ·{' '}
+                          {formatDateTime(payment.paidAt)}
                         </p>
                       </div>
                     ))}

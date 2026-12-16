@@ -56,7 +56,7 @@ export function InviteUserDialog({
       setError(null)
 
       if (!isGlobalRole(value.role) && !value.partnerId) {
-        setError('Selecciona el aliado al que pertenece el usuario.')
+        setError('Selecciona el cliente al que pertenece el usuario.')
         return
       }
 
@@ -136,7 +136,7 @@ export function InviteUserDialog({
             children={(role) =>
               isGlobalRole(role) ? (
                 <div className="rounded-xl border border-black/10 bg-black/[0.02] px-3.5 py-3 text-xs leading-5 text-black/50">
-                  Este usuario no pertenece a un aliado. Verá la información de todos los aliados
+                  Este usuario no pertenece a un cliente. Verá la información de todos los clientes
                   únicamente en los módulos que le habilites.
                 </div>
               ) : (
@@ -144,7 +144,7 @@ export function InviteUserDialog({
                   name="partnerId"
                   children={(field) => (
                     <div className="space-y-2">
-                      <Label>Aliado</Label>
+                      <Label>Cliente</Label>
                       <Select
                         value={field.state.value}
                         onValueChange={(value) => field.handleChange(value)}
@@ -153,7 +153,7 @@ export function InviteUserDialog({
                         <SelectTrigger className="h-11 w-full rounded-xl border-black/15">
                           <SelectValue
                             placeholder={
-                              partners.isLoading ? 'Cargando aliados…' : 'Selecciona un aliado'
+                              partners.isLoading ? 'Cargando clientes…' : 'Selecciona un cliente'
                             }
                           />
                         </SelectTrigger>
@@ -167,7 +167,7 @@ export function InviteUserDialog({
                       </Select>
                       {partners.data?.length === 0 ? (
                         <p className="text-xs text-black/45">
-                          Primero crea un aliado en la sección Aliados.
+                          Primero crea un cliente en la sección Clientes.
                         </p>
                       ) : null}
                     </div>
@@ -198,13 +198,13 @@ export function InviteUserDialog({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="partner_collaborator">Colaborador del aliado</SelectItem>
-                    <SelectItem value="partner_admin">Admin. del aliado</SelectItem>
+                    <SelectItem value="partner_collaborator">Colaborador del cliente</SelectItem>
+                    <SelectItem value="partner_admin">Admin. del cliente</SelectItem>
                     <SelectItem value="collaborator">Colaborador global</SelectItem>
                   </SelectContent>
                 </Select>
                 <p className="text-xs leading-5 text-black/40">
-                  El administrador del aliado tiene acceso total dentro de su aliado. El
+                  El administrador del cliente tiene acceso total dentro de su cliente. El
                   colaborador solo accede a los módulos que le habilites.
                 </p>
               </div>

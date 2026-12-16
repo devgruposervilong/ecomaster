@@ -1,18 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, Plus, Trash2 } from 'lucide-react'
+import { Loader2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Product } from '@ecomaster/shared'
+import { ProductPickerGrid, type PickerProduct } from '@/components/products/product-picker-grid'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { apiFetch, errorMessage, jsonBody } from '@/lib/api'
 import { productComponentsQuery, productsQuery } from '@/lib/queries'
 
@@ -47,7 +41,7 @@ export function ProductComponentsEditor({
     enabled: active && Boolean(product),
   })
   const products = useQuery({
-    ...productsQuery({ pageSize: 500, status: 'active' }),
+    ...productsQuery({ pageSize: 500 }),
     enabled: active,
   })
 
@@ -62,11 +56,39 @@ export function ProductComponentsEditor({
     )
   }, [active, existing.data])
 
+  const allProducts = products.data?.data ?? []
+  const productById = useMemo(
+    () => new Map(allProducts.map((item) => [item.id, item])),
+    [allProducts],
+  )
   const options = useMemo(() => {
-    return (products.data?.data ?? []).filter(
-      (item) => item.id !== product?.id && item.type !== 'promotion',
+    return allProducts.filter(
+      (item) => item.id !== product?.id && item.type !== 'promotion' && item.status === 'active',
     )
-  }, [products.data, product?.id])
+  }, [allProducts, product?.id])
+  const selectedQuantities = useMemo(
+    () =>
+      Object.fromEntries(
+        rows
+          .filter((row) => row.componentProductId)
+          .map((row) => [row.componentProductId, Number(row.quantity) || 0]),
+      ),
+    [rows],
+  )
+
+  function addComponent(item: PickerProduct) {
+    setRows((current) => {
+      const existingRow = current.find((row) => row.componentProductId === item.id)
+      if (existingRow) {
+        return current.map((row) =>
+          row.componentProductId === item.id
+            ? { ...row, quantity: String((Number(row.quantity) || 0) + 1) }
+            : row,
+        )
+      }
+      return [...current, { componentProductId: item.id, quantity: '1' }]
+    })
+  }
 
   async function save() {
     if (!product) return
@@ -95,76 +117,84 @@ export function ProductComponentsEditor({
   }
 
   return (
-    <div className="space-y-3">
-      {rows.map((row, index) => (
-        <div
-          key={`${row.componentProductId}-${index}`}
-          className="grid gap-2 sm:grid-cols-[1fr_120px_auto]"
-        >
-          <div className="space-y-2">
-            <Label>Producto componente</Label>
-            <Select
-              value={row.componentProductId}
-              onValueChange={(value) =>
-                setRows((current) =>
-                  current.map((item, itemIndex) =>
-                    itemIndex === index ? { ...item, componentProductId: value } : item,
-                  ),
-                )
-              }
-            >
-              <SelectTrigger className="h-11 w-full rounded-xl border-black/15">
-                <SelectValue placeholder="Selecciona un producto" />
-              </SelectTrigger>
-              <SelectContent>
-                {options.map((option) => (
-                  <SelectItem key={option.id} value={option.id}>
-                    {option.sku} · {option.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label>Cantidad</Label>
-            <Input
-              value={row.quantity}
-              onChange={(event) =>
-                setRows((current) =>
-                  current.map((item, itemIndex) =>
-                    itemIndex === index ? { ...item, quantity: event.target.value } : item,
-                  ),
-                )
-              }
-              inputMode="numeric"
-              className="h-11 rounded-xl border-black/15 text-right tabular-nums"
-            />
-          </div>
-          <div className="flex items-end">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="size-11 rounded-xl border-black/10 text-black/45 hover:text-red-600"
-              onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          </div>
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-black/10">
+        <div className="flex items-center justify-between gap-2 border-b border-black/[0.06] px-3 py-2">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-black/35">
+            Componentes de la promoción
+          </p>
+          <span className="text-[10.5px] text-black/40">
+            {rows.length} producto(s)
+          </span>
         </div>
-      ))}
 
-      <Button
-        type="button"
-        variant="outline"
-        className="w-full rounded-xl border-dashed border-black/15"
-        onClick={() =>
-          setRows((current) => [...current, { componentProductId: '', quantity: '1' }])
-        }
-      >
-        <Plus className="size-4" />
-        Agregar componente
-      </Button>
+        {rows.length === 0 ? (
+          <p className="px-3 py-5 text-center text-[12px] text-black/45">
+            Toca los productos de la grilla para agregarlos.
+          </p>
+        ) : (
+          <ul className="divide-y divide-black/[0.06]">
+            {rows.map((row) => {
+              const item = productById.get(row.componentProductId)
+
+              return (
+                <li key={row.componentProductId} className="flex items-center gap-2 px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[12px] font-medium text-[#0A0A0A]">
+                      {item?.name ?? row.componentProductId}
+                    </p>
+                    <p className="text-[10px] text-black/40">{item?.sku ?? '—'}</p>
+                  </div>
+                  <div className="w-20">
+                    <Input
+                      value={row.quantity}
+                      onChange={(event) =>
+                        setRows((current) =>
+                          current.map((currentRow) =>
+                            currentRow.componentProductId === row.componentProductId
+                              ? { ...currentRow, quantity: event.target.value }
+                              : currentRow,
+                          ),
+                        )
+                      }
+                      inputMode="numeric"
+                      aria-label={`Cantidad de ${item?.name ?? 'componente'}`}
+                      className="h-8 rounded-lg border-black/12 text-right text-[12px] tabular-nums"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRows((current) =>
+                        current.filter(
+                          (currentRow) =>
+                            currentRow.componentProductId !== row.componentProductId,
+                        ),
+                      )
+                    }
+                    className="flex size-7 shrink-0 items-center justify-center rounded-lg text-black/40 hover:bg-black/[0.05] hover:text-red-600"
+                    aria-label="Quitar componente"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
+
+      <div className="space-y-2">
+        <Label>Agregar componentes</Label>
+        <ProductPickerGrid
+          products={options}
+          selected={selectedQuantities}
+          onPick={addComponent}
+          loading={products.isLoading}
+          maxHeightClassName="max-h-[280px]"
+          emptyMessage="No hay productos activos disponibles para esta promoción."
+        />
+      </div>
 
       {rows.length === 0 ? (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-[12px] leading-5 text-amber-800">
@@ -172,7 +202,7 @@ export function ProductComponentsEditor({
         </p>
       ) : null}
 
-      <div className="flex flex-wrap justify-end gap-2 pt-2">
+      <div className="flex flex-wrap justify-end gap-2 pt-1">
         {onCancel ? (
           <Button
             type="button"

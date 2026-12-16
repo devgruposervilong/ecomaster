@@ -190,12 +190,12 @@ function UsersPageContent() {
           ),
         }),
         helper.accessor('partnerName', {
-          header: 'Aliado',
+          header: 'Cliente',
           cell: ({ row }) => (
             <span className="text-[12px] text-black/55">
               {isGlobalRole(row.original.role)
                 ? 'Acceso global'
-                : (row.original.partnerName ?? 'Sin aliado')}
+                : (row.original.partnerName ?? 'Sin cliente')}
             </span>
           ),
         }),
@@ -279,7 +279,7 @@ function UsersPageContent() {
       <PageHeader
         eyebrow="Administración"
         title="Usuarios"
-        description="Controla quién puede entrar, a qué aliado pertenece y qué rol tiene dentro del backoffice."
+        description="Controla quién puede entrar, a qué cliente pertenece y qué rol tiene dentro del Portal Comercial."
         actions={
           <Button
             onClick={() => setInviteOpen(true)}
@@ -335,10 +335,10 @@ function UsersPageContent() {
                   }}
                 >
                   <SelectTrigger className="h-10 w-full rounded-xl border-black/10 sm:w-[170px]">
-                    <SelectValue placeholder="Aliado" />
+                    <SelectValue placeholder="Cliente" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Todos los aliados</SelectItem>
+                    <SelectItem value="all">Todos los clientes</SelectItem>
                     {partners.data?.map((partner) => (
                       <SelectItem key={partner.id} value={partner.id}>
                         {partner.name}
@@ -361,8 +361,8 @@ function UsersPageContent() {
                     <SelectItem value="all">Todos los roles</SelectItem>
                     <SelectItem value="admin">Administrador</SelectItem>
                     <SelectItem value="collaborator">Colaborador global</SelectItem>
-                    <SelectItem value="partner_admin">Admin. del aliado</SelectItem>
-                    <SelectItem value="partner_collaborator">Colaborador del aliado</SelectItem>
+                    <SelectItem value="partner_admin">Admin. del cliente</SelectItem>
+                    <SelectItem value="partner_collaborator">Colaborador del cliente</SelectItem>
                   </SelectContent>
                 </Select>
 
@@ -401,7 +401,7 @@ function UsersPageContent() {
               <EmptyState
                 icon={Users}
                 title="No hay usuarios con estos filtros"
-                description="Prueba con otro aliado o rol, o invita a una persona nueva."
+                description="Prueba con otro cliente o rol, o invita a una persona nueva."
                 className="m-4 border-0 bg-black/[0.015]"
                 action={
                   <Button
@@ -534,7 +534,7 @@ function UsersPageContent() {
                 <table className="w-full text-left md:min-w-[760px]">
                   <thead>
                     <tr className="border-b border-black/[0.07]">
-                      {['Correo', 'Aliado', 'Rol', 'Creada', 'Vence', ''].map((heading, index) => (
+                      {['Correo', 'Cliente', 'Rol', 'Creada', 'Vence', ''].map((heading, index) => (
                         <th
                           key={heading || 'actions'}
                           className={cn(

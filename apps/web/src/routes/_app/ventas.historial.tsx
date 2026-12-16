@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Eye, Plus, ReceiptText, Search, ShoppingCart } from 'lucide-react'
+import { BarChart3, Eye, Plus, ReceiptText, Search, ShoppingCart } from 'lucide-react'
 import { PAYMENT_STATUS_LABELS, SALE_STATUS_LABELS } from '@ecomaster/shared'
 import { EmptyState } from '@/components/empty-state'
 import { PageHeader } from '@/components/page-header'
@@ -16,7 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { formatAmount, formatDateTime } from '@/lib/format'
-import { meQuery, salesQuery } from '@/lib/queries'
+import { eventsQuery, meQuery, salesQuery, salesSellerOptionsQuery } from '@/lib/queries'
 
 export const Route = createFileRoute('/_app/ventas/historial')({
   component: SalesHistoryPage,
@@ -39,14 +39,20 @@ function SalesHistoryPage() {
   const [status, setStatus] = useState<'all' | 'confirmed' | 'cancelled'>('all')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const [eventId, setEventId] = useState('all')
+  const [sellerId, setSellerId] = useState('all')
   const [page, setPage] = useState(1)
   const [showEur, setShowEur] = useState(false)
   const [detailId, setDetailId] = useState<string | null>(null)
 
+  const events = useQuery(eventsQuery({ pageSize: 100 }))
+  const sellers = useQuery(salesSellerOptionsQuery)
   const sales = useQuery(
     salesQuery({
       search: search.trim() || undefined,
       status: status === 'all' ? undefined : status,
+      eventId: eventId === 'all' ? undefined : eventId,
+      sellerId: sellerId === 'all' ? undefined : sellerId,
       from: from || undefined,
       to: to || undefined,
       page,
@@ -64,11 +70,17 @@ function SalesHistoryPage() {
         title="Historial de ventas"
         description={
           isGlobal
-            ? 'Consulta las ventas de cualquier aliado, con sus importes en la moneda del canal y en bolívares.'
+            ? 'Consulta las ventas de cualquier cliente, con sus importes en la moneda del canal y en bolívares.'
             : 'Consulta tus ventas con la moneda de tu canal y su equivalente en bolívares.'
         }
         actions={
           <>
+            <Button asChild variant="outline" className="rounded-xl border-black/15">
+              <Link to="/ventas/reportes">
+                <BarChart3 className="size-4" />
+                Reportes
+              </Link>
+            </Button>
             {isAdmin ? (
               <Button
                 type="button"
@@ -102,7 +114,7 @@ function SalesHistoryPage() {
               setSearch(event.target.value)
               setPage(1)
             }}
-            placeholder="Buscar por aliado o número de venta…"
+            placeholder="Buscar por cliente, evento o número de venta…"
             className="h-10 rounded-xl border-black/15 pl-10"
           />
         </div>
@@ -144,6 +156,46 @@ function SalesHistoryPage() {
             <SelectItem value="cancelled">Anuladas</SelectItem>
           </SelectContent>
         </Select>
+
+        <Select
+          value={eventId}
+          onValueChange={(value) => {
+            setEventId(value)
+            setPage(1)
+          }}
+        >
+          <SelectTrigger className="h-10 w-full rounded-xl border-black/15 lg:w-44">
+            <SelectValue placeholder="Evento" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todos los eventos</SelectItem>
+            {(events.data?.data ?? []).map((event) => (
+              <SelectItem key={event.id} value={event.id}>
+                {event.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={sellerId}
+          onValueChange={(value) => {
+            setSellerId(value)
+            setPage(1)
+          }}
+        >
+          <SelectTrigger className="h-10 w-full rounded-xl border-black/15 lg:w-44">
+            <SelectValue placeholder="Vendedor" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todos los vendedores</SelectItem>
+            {(sellers.data ?? []).map((seller) => (
+              <SelectItem key={seller.id} value={seller.id}>
+                {seller.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-black/10 bg-white">
@@ -161,7 +213,7 @@ function SalesHistoryPage() {
           <EmptyState
             icon={ShoppingCart}
             title="Todavía no hay ventas"
-            description="Registra la primera venta para empezar a ver los totales en la moneda del aliado y en bolívares."
+            description="Registra la primera venta para empezar a ver los totales en la moneda del cliente y en bolívares."
             action={
               <Button
                 asChild
@@ -177,14 +229,20 @@ function SalesHistoryPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left">
+            <table className="w-full min-w-[1080px] text-left">
               <thead className="bg-black/[0.02]">
                 <tr>
                   <th className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
                     Venta
                   </th>
                   <th className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
-                    Aliado
+                    Cliente
+                  </th>
+                  <th className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                    Evento
+                  </th>
+                  <th className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                    Vendedor
                   </th>
                   <th className="px-4 py-3 text-right text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
                     Total
@@ -220,8 +278,29 @@ function SalesHistoryPage() {
                       </p>
                     </td>
                     <td className="px-4 py-3">
-                      <p className="text-[12.5px] font-medium text-[#0A0A0A]">{sale.partnerName}</p>
-                      <p className="text-[10.5px] text-black/40">{sale.channelName}</p>
+                      <p className="text-[12.5px] font-medium text-[#0A0A0A]">
+                        {sale.customerName}
+                      </p>
+                      <p className="text-[10.5px] text-black/40">
+                        {sale.partnerName} · {sale.channelName}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3">
+                      {sale.eventName ? (
+                        <span className="inline-flex max-w-[160px] truncate rounded-full bg-[#FFFBEB] px-2.5 py-1 text-[10.5px] font-medium text-[#92400E]">
+                          {sale.eventName}
+                        </span>
+                      ) : (
+                        <span className="text-[11.5px] text-black/25">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <p className="text-[12.5px] font-medium text-[#0A0A0A]">
+                        {sale.sellerName || '—'}
+                      </p>
+                      {sale.warehouseName ? (
+                        <p className="text-[10.5px] text-black/40">{sale.warehouseName}</p>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <p className="text-[12.5px] font-semibold tabular-nums text-[#0A0A0A]">

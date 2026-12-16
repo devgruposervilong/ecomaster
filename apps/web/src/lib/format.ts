@@ -11,9 +11,19 @@ export function firstName(name: string) {
   return name.split(/\s+/).filter(Boolean)[0] ?? name
 }
 
+function toDate(value: string | Date) {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    // Las fechas de negocio (tasa, filtros) llegan sin hora. Se interpretan a
+    // mediodía UTC para que al mostrarlas en America/Caracas no retrocedan un día.
+    return new Date(`${value}T12:00:00.000Z`)
+  }
+
+  return value instanceof Date ? value : new Date(value)
+}
+
 export function formatDate(value: string | Date | null | undefined) {
   if (!value) return '—'
-  const date = value instanceof Date ? value : new Date(value)
+  const date = toDate(value)
   if (Number.isNaN(date.getTime())) return '—'
 
   return new Intl.DateTimeFormat('es-VE', {
@@ -26,7 +36,7 @@ export function formatDate(value: string | Date | null | undefined) {
 
 export function formatDateTime(value: string | Date | null | undefined) {
   if (!value) return '—'
-  const date = value instanceof Date ? value : new Date(value)
+  const date = toDate(value)
   if (Number.isNaN(date.getTime())) return '—'
 
   return new Intl.DateTimeFormat('es-VE', {
@@ -52,12 +62,16 @@ export function relativeTime(value: string | Date) {
   return formatDate(date)
 }
 
-export function partnerTypeLabel(type: 'permanente' | 'bazar') {
-  return type === 'permanente' ? 'Permanente' : 'Bazar'
-}
-
 export function formatNumber(value: number) {
   return new Intl.NumberFormat('es-VE', { maximumFractionDigits: 2 }).format(value)
+}
+
+/** Muestra una tasa con hasta 8 decimales, sin símbolo de moneda. */
+export function formatRate(value: number) {
+  return new Intl.NumberFormat('es-VE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 8,
+  }).format(Number.isFinite(value) ? value : 0)
 }
 
 export function formatMoney(cents: number, currency: 'USD' | 'EUR' | 'VES') {

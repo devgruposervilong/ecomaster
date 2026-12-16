@@ -2,11 +2,12 @@ import { useDeferredValue, useMemo, useState } from 'react'
 import { createFileRoute, Navigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table'
-import { Handshake, Pencil, Plus, Search } from 'lucide-react'
-import type { Partner } from '@ecomaster/shared'
+import { Pencil, Plus, QrCode, Search, Users } from 'lucide-react'
+import type { ClientTypeId, Partner } from '@ecomaster/shared'
 import { EmptyState } from '@/components/empty-state'
 import { PageHeader } from '@/components/page-header'
 import { PartnerFormDialog } from '@/components/partners/partner-form-dialog'
+import { PartnerPortalDialog } from '@/components/partners/partner-portal-dialog'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -20,12 +21,12 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMe } from '@/lib/auth-context'
-import { currencySymbol, initials, partnerTypeLabel } from '@/lib/format'
-import { partnersQuery } from '@/lib/queries'
+import { currencySymbol, initials } from '@/lib/format'
+import { clientTypesQuery, partnersQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
-export const Route = createFileRoute('/_app/admin/aliados')({
-  component: PartnersPage,
+export const Route = createFileRoute('/_app/admin/clientes')({
+  component: ClientsPage,
 })
 
 const features = tableFeatures({})
@@ -33,34 +34,42 @@ const helper = createColumnHelper<typeof features, Partner>()
 const EMPTY_PARTNERS: Partner[] = []
 const PAGE_SIZE = 10
 
-function PartnersPage() {
+const TYPE_BADGE_CLASS: Record<ClientTypeId, string> = {
+  comercial: 'border-[#BCD86C]/60 bg-[#F7FBEC] text-[#3F4D1F]',
+  empleado: 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]',
+  evento: 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]',
+}
+
+function ClientsPage() {
   const me = useMe()
   if (me.user.role !== 'admin') return <Navigate to="/" replace />
-  return <PartnersPageContent />
+  return <ClientsPageContent />
 }
 
 function columnClass(id: string) {
   return cn(
-    (id === 'alias' || id === 'rif') && 'hidden lg:table-cell',
-    (id === 'type' || id === 'currency' || id === 'userCount') && 'hidden xl:table-cell',
+    (id === 'documentId' || id === 'clientTypeName') && 'hidden md:table-cell',
+    (id === 'channelName' || id === 'userCount') && 'hidden xl:table-cell',
     id === 'actions' && 'text-right',
   )
 }
 
-function PartnersPageContent() {
+function ClientsPageContent() {
   const [search, setSearch] = useState('')
   const deferredSearch = useDeferredValue(search)
   const [status, setStatus] = useState<'active' | 'inactive' | 'all'>('all')
-  const [type, setType] = useState<'permanente' | 'bazar' | 'all'>('all')
+  const [clientTypeId, setClientTypeId] = useState<ClientTypeId | 'all'>('all')
   const [page, setPage] = useState(1)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Partner | null>(null)
+  const [portalPartner, setPortalPartner] = useState<Partner | null>(null)
 
+  const clientTypes = useQuery(clientTypesQuery)
   const partners = useQuery(
     partnersQuery({
       search: deferredSearch.trim() || undefined,
       status: status === 'all' ? undefined : status,
-      type: type === 'all' ? undefined : type,
+      clientTypeId: clientTypeId === 'all' ? undefined : clientTypeId,
       page,
       pageSize: PAGE_SIZE,
     }),
@@ -83,55 +92,68 @@ function PartnersPageContent() {
                 </div>
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-medium text-[#0A0A0A]">{partner.name}</p>
-                  <p className="mt-0.5 truncate text-[11px] text-black/40 lg:hidden">
-                    {partner.alias ?? 'Sin alias'} · {partner.rif ?? 'Sin RIF'}
+                  <p className="mt-0.5 truncate text-[11px] text-black/40 md:hidden">
+                    {partner.clientTypeName} · {partner.currency} · {partner.channelName}
                   </p>
-                  <p className="mt-0.5 hidden truncate text-[11px] text-black/40 lg:block xl:hidden">
-                    {partnerTypeLabel(partner.type)} · {partner.currency} · {partner.channelName}
+                  <p className="mt-0.5 hidden truncate text-[11px] text-black/40 md:block xl:hidden">
+                    {partner.alias ?? 'Sin alias'} · {partner.channelName}
                   </p>
                 </div>
               </div>
             )
           },
         }),
-        helper.accessor('alias', {
-          header: 'Alias',
-          cell: ({ row }) => (
-            <span
-              className={cn('text-[12px]', row.original.alias ? 'text-black/60' : 'text-black/30')}
-            >
-              {row.original.alias ?? 'Sin alias'}
-            </span>
-          ),
-        }),
-        helper.accessor('rif', {
-          header: 'RIF',
+        helper.accessor('clientTypeName', {
+          header: 'Tipo',
           cell: ({ row }) => (
             <span
               className={cn(
-                'text-[12px] tabular-nums',
-                row.original.rif ? 'text-black/60' : 'text-black/30',
+                'inline-flex rounded-full border px-2.5 py-1 text-[11px] font-medium',
+                TYPE_BADGE_CLASS[row.original.clientTypeId],
               )}
             >
-              {row.original.rif ?? 'Sin RIF'}
+              {row.original.clientTypeName}
             </span>
           ),
         }),
-        helper.accessor('type', {
-          header: 'Tipo',
-          cell: ({ row }) => (
-            <span className="inline-flex rounded-full border border-black/10 px-2.5 py-1 text-[11px] text-black/60">
-              {partnerTypeLabel(row.original.type)}
-            </span>
-          ),
+        helper.accessor('documentId', {
+          header: 'Documento',
+          cell: ({ row }) => {
+            const partner = row.original
+            const value =
+              partner.clientTypeId === 'empleado'
+                ? partner.documentId
+                : partner.clientTypeId === 'evento'
+                  ? 'Global'
+                  : partner.rif
+            return (
+              <div>
+                <p
+                  className={cn(
+                    'text-[12px] tabular-nums',
+                    value ? 'text-black/60' : 'text-black/30',
+                  )}
+                >
+                  {value ?? 'Sin documento'}
+                </p>
+                <p className="mt-0.5 text-[10.5px] text-black/35">
+                  {partner.clientTypeId === 'empleado'
+                    ? 'Cédula para el portal'
+                    : partner.alias ?? 'Sin alias'}
+                </p>
+              </div>
+            )
+          },
         }),
-        helper.accessor('currency', {
-          header: 'Moneda',
+        helper.accessor('channelName', {
+          header: 'Canal',
           cell: ({ row }) => (
-            <span className="text-[12px] text-black/55">
-              {currencySymbol(row.original.currency)}{' '}
-              <span className="text-black/35">{row.original.currency}</span>
-            </span>
+            <div>
+              <p className="text-[12px] text-black/60">{row.original.channelName}</p>
+              <p className="mt-0.5 text-[10.5px] text-black/35">
+                {currencySymbol(row.original.currency)} {row.original.currency}
+              </p>
+            </div>
           ),
         }),
         helper.accessor('userCount', {
@@ -148,19 +170,33 @@ function PartnersPageContent() {
           id: 'actions',
           header: '',
           cell: ({ row }) => (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setEditing(row.original)
-                setDialogOpen(true)
-              }}
-              className="h-8 rounded-lg border-black/10 px-2.5 text-xs"
-              aria-label={`Editar ${row.original.name}`}
-            >
-              <Pencil className="size-3.5" />
-              <span className="hidden sm:inline">Editar</span>
-            </Button>
+            <div className="flex items-center justify-end gap-1.5">
+              {row.original.clientTypeId === 'empleado' ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPortalPartner(row.original)}
+                  className="h-8 rounded-lg border-black/10 px-2.5 text-xs"
+                  aria-label={`Ver QR del portal de ${row.original.name}`}
+                >
+                  <QrCode className="size-3.5" />
+                  <span className="hidden sm:inline">QR</span>
+                </Button>
+              ) : null}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setEditing(row.original)
+                  setDialogOpen(true)
+                }}
+                className="h-8 rounded-lg border-black/10 px-2.5 text-xs"
+                aria-label={`Editar ${row.original.name}`}
+              >
+                <Pencil className="size-3.5" />
+                <span className="hidden sm:inline">Editar</span>
+              </Button>
+            </div>
           ),
         }),
       ]),
@@ -182,15 +218,15 @@ function PartnersPageContent() {
     <div className="space-y-5">
       <PageHeader
         eyebrow="Administración"
-        title="Aliados"
-        description="Cada aliado tiene su propio RIF, alias, moneda base, catálogo y usuarios aislados. Aquí defines la estructura comercial."
+        title="Clientes"
+        description="Todos los clientes de Eco Master: aliados comerciales, empleados y el cliente global de eventos. Cada uno tiene su propio canal, moneda y accesos."
         actions={
           <Button
             onClick={openNew}
             className="rounded-xl bg-[#BCD86C] text-[#0A0A0A] hover:bg-[#BCD86C]/85"
           >
             <Plus className="size-4" />
-            Nuevo aliado
+            Nuevo cliente
           </Button>
         }
       />
@@ -205,7 +241,7 @@ function PartnersPageContent() {
                 setSearch(event.target.value)
                 resetPage()
               }}
-              placeholder="Buscar por nombre, alias, RIF o contacto…"
+              placeholder="Buscar por nombre, alias, RIF, cédula o contacto…"
               className="h-10 rounded-xl border-black/10 pl-9"
             />
           </div>
@@ -228,19 +264,22 @@ function PartnersPageContent() {
             </Select>
 
             <Select
-              value={type}
+              value={clientTypeId}
               onValueChange={(value) => {
-                setType(value as typeof type)
+                setClientTypeId(value as typeof clientTypeId)
                 resetPage()
               }}
             >
-              <SelectTrigger className="h-10 w-full rounded-xl border-black/10 sm:w-[170px]">
-                <SelectValue placeholder="Tipo" />
+              <SelectTrigger className="h-10 w-full rounded-xl border-black/10 sm:w-[190px]">
+                <SelectValue placeholder="Tipo de cliente" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos los tipos</SelectItem>
-                <SelectItem value="permanente">Permanentes</SelectItem>
-                <SelectItem value="bazar">Bazares</SelectItem>
+                {(clientTypes.data ?? []).map((type) => (
+                  <SelectItem key={type.id} value={type.id}>
+                    {type.name}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -256,13 +295,13 @@ function PartnersPageContent() {
           </div>
         ) : partners.isError ? (
           <div className="p-6 text-sm text-black/55">
-            No pudimos cargar los aliados. Recarga la página para intentar de nuevo.
+            No pudimos cargar los clientes. Recarga la página para intentar de nuevo.
           </div>
         ) : partners.data && partners.data.data.length === 0 ? (
           <EmptyState
-            icon={Handshake}
-            title="Aún no hay aliados con estos filtros"
-            description="Crea el primer aliado para poder invitarlo y asignarle usuarios."
+            icon={Users}
+            title="Aún no hay clientes con estos filtros"
+            description="Crea el primer cliente para asignarle un canal, usuarios y accesos."
             className="m-4 border-0 bg-black/[0.015]"
             action={
               <Button
@@ -270,14 +309,14 @@ function PartnersPageContent() {
                 className="rounded-xl bg-[#BCD86C] text-[#0A0A0A] hover:bg-[#BCD86C]/85"
               >
                 <Plus className="size-4" />
-                Crear aliado
+                Crear cliente
               </Button>
             }
           />
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-left xl:min-w-[920px]">
+              <table className="w-full text-left xl:min-w-[980px]">
                 <thead>
                   {table.getHeaderGroups().map((group) => (
                     <tr key={group.id} className="border-b border-black/[0.07]">
@@ -321,7 +360,8 @@ function PartnersPageContent() {
             {meta ? (
               <div className="flex flex-col gap-2 border-t border-black/[0.07] px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-black/40">
-                  Página {meta.page} de {meta.totalPages} · {meta.total} aliados
+                  Página {meta.page} de {meta.totalPages} · {meta.total} cliente
+                  {meta.total === 1 ? '' : 's'}
                 </p>
                 <div className="flex items-center justify-between gap-2 sm:justify-end">
                   <Button
@@ -356,6 +396,14 @@ function PartnersPageContent() {
           if (!open) setEditing(null)
         }}
         partner={editing}
+      />
+
+      <PartnerPortalDialog
+        open={Boolean(portalPartner)}
+        onOpenChange={(open) => {
+          if (!open) setPortalPartner(null)
+        }}
+        partner={portalPartner}
       />
     </div>
   )

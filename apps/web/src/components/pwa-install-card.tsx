@@ -68,7 +68,7 @@ export function PwaInstallCard() {
           <p className="mt-1 text-xs leading-5 text-black/45">
             {installed
               ? 'Estás usando la app desde tu dispositivo. El acceso directo ya está listo.'
-              : 'Abre el backoffice como una app, sin barra del navegador y con acceso directo.'}
+              : 'Abre el Portal Comercial como una app, sin barra del navegador y con acceso directo.'}
           </p>
 
           {!installed ? (

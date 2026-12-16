@@ -6,11 +6,15 @@ export function AuthShell({
   description,
   bullets,
   children,
+  eyebrow = 'Portal Comercial de clientes',
+  footer = 'Eco Master · Portal Comercial',
 }: {
   headline: string
   description: string
   bullets: string[]
   children: ReactNode
+  eyebrow?: string
+  footer?: string
 }) {
   return (
     <div className="grid min-h-svh bg-white lg:grid-cols-[1.05fr_0.95fr]">
@@ -27,7 +31,7 @@ export function AuthShell({
         <div className="relative">
           <BrandMark variant="plain" className="h-10 max-w-[210px]" />
           <p className="mt-4 text-[11px] font-medium uppercase tracking-[0.2em] text-white/40">
-            Backoffice de aliados
+            {eyebrow}
           </p>
         </div>
 
@@ -61,15 +65,13 @@ export function AuthShell({
         <div className="mb-10 lg:hidden">
           <BrandMark />
           <p className="mt-3 text-[10px] font-medium uppercase tracking-[0.18em] text-black/35">
-            Backoffice de aliados
+            {eyebrow}
           </p>
         </div>
         <div className="flex flex-1 items-center justify-center">
           <div className="w-full max-w-md">{children}</div>
         </div>
-        <p className="mt-10 text-center text-[11px] text-black/35 lg:text-left">
-          Eco Master · Backoffice de aliados comerciales
-        </p>
+        <p className="mt-10 text-center text-[11px] text-black/35 lg:text-left">{footer}</p>
       </section>
     </div>
   )

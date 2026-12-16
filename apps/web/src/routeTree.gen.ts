@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as EmpleadoRouteImport } from './routes/empleado'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
@@ -21,13 +22,22 @@ import { Route as AppReportesRouteImport } from './routes/_app/reportes'
 import { Route as AppTiendaRouteImport } from './routes/_app/tienda'
 import { Route as AppVentasRouteImport } from './routes/_app/ventas'
 import { Route as InvitacionTokenRouteImport } from './routes/invitacion.$token'
-import { Route as AppAdminAliadosRouteImport } from './routes/_app/admin/aliados'
+import { Route as AppAdminClientesRouteImport } from './routes/_app/admin/clientes'
 import { Route as AppAdminUsuariosRouteImport } from './routes/_app/admin/usuarios'
+import { Route as AppCatalogoIndexRouteImport } from './routes/_app/catalogo.index'
+import { Route as AppCatalogoChannelIdRouteImport } from './routes/_app/catalogo.$channelId'
 import { Route as AppVentasIndexRouteImport } from './routes/_app/ventas.index'
 import { Route as AppVentasHistorialRouteImport } from './routes/_app/ventas.historial'
+import { Route as AppVentasReportesRouteImport } from './routes/_app/ventas.reportes'
+import { Route as AppVentasTasasRouteImport } from './routes/_app/ventas.tasas'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EmpleadoRoute = EmpleadoRouteImport.update({
+  id: '/empleado',
+  path: '/empleado',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -85,15 +95,25 @@ const InvitacionTokenRoute = InvitacionTokenRouteImport.update({
   path: '/invitacion/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppAdminAliadosRoute = AppAdminAliadosRouteImport.update({
-  id: '/admin/aliados',
-  path: '/admin/aliados',
+const AppAdminClientesRoute = AppAdminClientesRouteImport.update({
+  id: '/admin/clientes',
+  path: '/admin/clientes',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAdminUsuariosRoute = AppAdminUsuariosRouteImport.update({
   id: '/admin/usuarios',
   path: '/admin/usuarios',
   getParentRoute: () => AppRoute,
+} as any)
+const AppCatalogoIndexRoute = AppCatalogoIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppCatalogoRoute,
+} as any)
+const AppCatalogoChannelIdRoute = AppCatalogoChannelIdRouteImport.update({
+  id: '/$channelId',
+  path: '/$channelId',
+  getParentRoute: () => AppCatalogoRoute,
 } as any)
 const AppVentasIndexRoute = AppVentasIndexRouteImport.update({
   id: '/',
@@ -105,47 +125,67 @@ const AppVentasHistorialRoute = AppVentasHistorialRouteImport.update({
   path: '/historial',
   getParentRoute: () => AppVentasRoute,
 } as any)
+const AppVentasReportesRoute = AppVentasReportesRouteImport.update({
+  id: '/reportes',
+  path: '/reportes',
+  getParentRoute: () => AppVentasRoute,
+} as any)
+const AppVentasTasasRoute = AppVentasTasasRouteImport.update({
+  id: '/tasas',
+  path: '/tasas',
+  getParentRoute: () => AppVentasRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/empleado': typeof EmpleadoRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/ajustes': typeof AppAjustesRoute
-  '/catalogo': typeof AppCatalogoRoute
+  '/catalogo': typeof AppCatalogoRouteWithChildren
   '/finanzas': typeof AppFinanzasRoute
   '/inventario': typeof AppInventarioRoute
   '/reportes': typeof AppReportesRoute
   '/tienda': typeof AppTiendaRoute
   '/ventas': typeof AppVentasRouteWithChildren
   '/invitacion/$token': typeof InvitacionTokenRoute
-  '/admin/aliados': typeof AppAdminAliadosRoute
+  '/admin/clientes': typeof AppAdminClientesRoute
   '/admin/usuarios': typeof AppAdminUsuariosRoute
+  '/catalogo/$channelId': typeof AppCatalogoChannelIdRoute
   '/ventas/historial': typeof AppVentasHistorialRoute
+  '/ventas/reportes': typeof AppVentasReportesRoute
+  '/ventas/tasas': typeof AppVentasTasasRoute
+  '/catalogo/': typeof AppCatalogoIndexRoute
   '/ventas/': typeof AppVentasIndexRoute
 }
 export interface FileRoutesByTo {
+  '/empleado': typeof EmpleadoRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/ajustes': typeof AppAjustesRoute
-  '/catalogo': typeof AppCatalogoRoute
   '/finanzas': typeof AppFinanzasRoute
   '/inventario': typeof AppInventarioRoute
   '/reportes': typeof AppReportesRoute
   '/tienda': typeof AppTiendaRoute
   '/invitacion/$token': typeof InvitacionTokenRoute
   '/': typeof AppIndexRoute
-  '/admin/aliados': typeof AppAdminAliadosRoute
+  '/admin/clientes': typeof AppAdminClientesRoute
   '/admin/usuarios': typeof AppAdminUsuariosRoute
+  '/catalogo/$channelId': typeof AppCatalogoChannelIdRoute
   '/ventas/historial': typeof AppVentasHistorialRoute
+  '/ventas/reportes': typeof AppVentasReportesRoute
+  '/ventas/tasas': typeof AppVentasTasasRoute
+  '/catalogo': typeof AppCatalogoIndexRoute
   '/ventas': typeof AppVentasIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/empleado': typeof EmpleadoRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/_app/ajustes': typeof AppAjustesRoute
-  '/_app/catalogo': typeof AppCatalogoRoute
+  '/_app/catalogo': typeof AppCatalogoRouteWithChildren
   '/_app/finanzas': typeof AppFinanzasRoute
   '/_app/inventario': typeof AppInventarioRoute
   '/_app/reportes': typeof AppReportesRoute
@@ -153,15 +193,20 @@ export interface FileRoutesById {
   '/_app/ventas': typeof AppVentasRouteWithChildren
   '/invitacion/$token': typeof InvitacionTokenRoute
   '/_app/': typeof AppIndexRoute
-  '/_app/admin/aliados': typeof AppAdminAliadosRoute
+  '/_app/admin/clientes': typeof AppAdminClientesRoute
   '/_app/admin/usuarios': typeof AppAdminUsuariosRoute
+  '/_app/catalogo/$channelId': typeof AppCatalogoChannelIdRoute
   '/_app/ventas/historial': typeof AppVentasHistorialRoute
+  '/_app/ventas/reportes': typeof AppVentasReportesRoute
+  '/_app/ventas/tasas': typeof AppVentasTasasRoute
+  '/_app/catalogo/': typeof AppCatalogoIndexRoute
   '/_app/ventas/': typeof AppVentasIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/empleado'
     | '/login'
     | '/setup'
     | '/ajustes'
@@ -172,29 +217,38 @@ export interface FileRouteTypes {
     | '/tienda'
     | '/ventas'
     | '/invitacion/$token'
-    | '/admin/aliados'
+    | '/admin/clientes'
     | '/admin/usuarios'
+    | '/catalogo/$channelId'
     | '/ventas/historial'
+    | '/ventas/reportes'
+    | '/ventas/tasas'
+    | '/catalogo/'
     | '/ventas/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/empleado'
     | '/login'
     | '/setup'
     | '/ajustes'
-    | '/catalogo'
     | '/finanzas'
     | '/inventario'
     | '/reportes'
     | '/tienda'
     | '/invitacion/$token'
     | '/'
-    | '/admin/aliados'
+    | '/admin/clientes'
     | '/admin/usuarios'
+    | '/catalogo/$channelId'
     | '/ventas/historial'
+    | '/ventas/reportes'
+    | '/ventas/tasas'
+    | '/catalogo'
     | '/ventas'
   id:
     | '__root__'
     | '/_app'
+    | '/empleado'
     | '/login'
     | '/setup'
     | '/_app/ajustes'
@@ -206,14 +260,19 @@ export interface FileRouteTypes {
     | '/_app/ventas'
     | '/invitacion/$token'
     | '/_app/'
-    | '/_app/admin/aliados'
+    | '/_app/admin/clientes'
     | '/_app/admin/usuarios'
+    | '/_app/catalogo/$channelId'
     | '/_app/ventas/historial'
+    | '/_app/ventas/reportes'
+    | '/_app/ventas/tasas'
+    | '/_app/catalogo/'
     | '/_app/ventas/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
+  EmpleadoRoute: typeof EmpleadoRoute
   LoginRoute: typeof LoginRoute
   SetupRoute: typeof SetupRoute
   InvitacionTokenRoute: typeof InvitacionTokenRoute
@@ -226,6 +285,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/empleado': {
+      id: '/empleado'
+      path: '/empleado'
+      fullPath: '/empleado'
+      preLoaderRoute: typeof EmpleadoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -305,11 +371,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InvitacionTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/admin/aliados': {
-      id: '/_app/admin/aliados'
-      path: '/admin/aliados'
-      fullPath: '/admin/aliados'
-      preLoaderRoute: typeof AppAdminAliadosRouteImport
+    '/_app/admin/clientes': {
+      id: '/_app/admin/clientes'
+      path: '/admin/clientes'
+      fullPath: '/admin/clientes'
+      preLoaderRoute: typeof AppAdminClientesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/admin/usuarios': {
@@ -318,6 +384,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/usuarios'
       preLoaderRoute: typeof AppAdminUsuariosRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/_app/catalogo/': {
+      id: '/_app/catalogo/'
+      path: '/'
+      fullPath: '/catalogo/'
+      preLoaderRoute: typeof AppCatalogoIndexRouteImport
+      parentRoute: typeof AppCatalogoRoute
+    }
+    '/_app/catalogo/$channelId': {
+      id: '/_app/catalogo/$channelId'
+      path: '/$channelId'
+      fullPath: '/catalogo/$channelId'
+      preLoaderRoute: typeof AppCatalogoChannelIdRouteImport
+      parentRoute: typeof AppCatalogoRoute
     }
     '/_app/ventas/': {
       id: '/_app/ventas/'
@@ -333,16 +413,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVentasHistorialRouteImport
       parentRoute: typeof AppVentasRoute
     }
+    '/_app/ventas/reportes': {
+      id: '/_app/ventas/reportes'
+      path: '/reportes'
+      fullPath: '/ventas/reportes'
+      preLoaderRoute: typeof AppVentasReportesRouteImport
+      parentRoute: typeof AppVentasRoute
+    }
+    '/_app/ventas/tasas': {
+      id: '/_app/ventas/tasas'
+      path: '/tasas'
+      fullPath: '/ventas/tasas'
+      preLoaderRoute: typeof AppVentasTasasRouteImport
+      parentRoute: typeof AppVentasRoute
+    }
   }
 }
 
+interface AppCatalogoRouteChildren {
+  AppCatalogoChannelIdRoute: typeof AppCatalogoChannelIdRoute
+  AppCatalogoIndexRoute: typeof AppCatalogoIndexRoute
+}
+
+const AppCatalogoRouteChildren: AppCatalogoRouteChildren = {
+  AppCatalogoChannelIdRoute: AppCatalogoChannelIdRoute,
+  AppCatalogoIndexRoute: AppCatalogoIndexRoute,
+}
+
+const AppCatalogoRouteWithChildren = AppCatalogoRoute._addFileChildren(
+  AppCatalogoRouteChildren,
+)
+
 interface AppVentasRouteChildren {
   AppVentasHistorialRoute: typeof AppVentasHistorialRoute
+  AppVentasReportesRoute: typeof AppVentasReportesRoute
+  AppVentasTasasRoute: typeof AppVentasTasasRoute
   AppVentasIndexRoute: typeof AppVentasIndexRoute
 }
 
 const AppVentasRouteChildren: AppVentasRouteChildren = {
   AppVentasHistorialRoute: AppVentasHistorialRoute,
+  AppVentasReportesRoute: AppVentasReportesRoute,
+  AppVentasTasasRoute: AppVentasTasasRoute,
   AppVentasIndexRoute: AppVentasIndexRoute,
 }
 
@@ -352,27 +464,27 @@ const AppVentasRouteWithChildren = AppVentasRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppAjustesRoute: typeof AppAjustesRoute
-  AppCatalogoRoute: typeof AppCatalogoRoute
+  AppCatalogoRoute: typeof AppCatalogoRouteWithChildren
   AppFinanzasRoute: typeof AppFinanzasRoute
   AppInventarioRoute: typeof AppInventarioRoute
   AppReportesRoute: typeof AppReportesRoute
   AppTiendaRoute: typeof AppTiendaRoute
   AppVentasRoute: typeof AppVentasRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
-  AppAdminAliadosRoute: typeof AppAdminAliadosRoute
+  AppAdminClientesRoute: typeof AppAdminClientesRoute
   AppAdminUsuariosRoute: typeof AppAdminUsuariosRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppAjustesRoute: AppAjustesRoute,
-  AppCatalogoRoute: AppCatalogoRoute,
+  AppCatalogoRoute: AppCatalogoRouteWithChildren,
   AppFinanzasRoute: AppFinanzasRoute,
   AppInventarioRoute: AppInventarioRoute,
   AppReportesRoute: AppReportesRoute,
   AppTiendaRoute: AppTiendaRoute,
   AppVentasRoute: AppVentasRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
-  AppAdminAliadosRoute: AppAdminAliadosRoute,
+  AppAdminClientesRoute: AppAdminClientesRoute,
   AppAdminUsuariosRoute: AppAdminUsuariosRoute,
 }
 
@@ -380,6 +492,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
+  EmpleadoRoute: EmpleadoRoute,
   LoginRoute: LoginRoute,
   SetupRoute: SetupRoute,
   InvitacionTokenRoute: InvitacionTokenRoute,

@@ -9,7 +9,7 @@ export const Route = createFileRoute('/_app/finanzas')({
       description="Concilia transferencias, comprobantes de pago y saldos pendientes."
       icon={Wallet}
       features={[
-        'Transferencias creadas por Eco Master y confirmadas por el aliado',
+        'Transferencias creadas por Eco Master y confirmadas por el cliente',
         'Carga de comprobantes con imagen',
         'Cálculo de deuda según la tasa del día de pago',
         'Cierres y pagos aprobados manualmente',

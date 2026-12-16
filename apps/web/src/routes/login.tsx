@@ -69,16 +69,16 @@ function LoginPage() {
     <>
       <AuthShell
         headline="Tu operación comercial, con trazabilidad desde el primer movimiento."
-        description="Registra ventas, transferencias y stock de cada aliado. La información queda lista para conciliar y cargar en Profit."
+        description="Registra ventas, transferencias y stock de cada cliente. La información queda lista para conciliar y cargar en Profit."
         bullets={[
-          'Acceso aislado por aliado',
+          'Acceso aislado por cliente',
           'Enlaces de invitación de un solo uso',
           'Base lista para ventas, inventario y finanzas',
         ]}
       >
         <div className="mb-8">
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-black/35">
-            Acceso al backoffice
+            Acceso al Portal Comercial
           </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-[-0.045em] text-[#0A0A0A]">
             Bienvenido de vuelta
@@ -159,7 +159,7 @@ function LoginPage() {
                   </>
                 ) : (
                   <>
-                    Entrar al backoffice
+                    Entrar al Portal Comercial
                     <ArrowRight className="size-4" />
                   </>
                 )}
@@ -179,7 +179,7 @@ function LoginPage() {
 
         <p className="mt-8 border-t border-black/10 pt-5 text-xs leading-5 text-black/35">
           Si no tienes acceso, pide al administrador de Eco Master que genere un enlace de
-          invitación para tu aliado.
+          invitación para tu cliente.
         </p>
       </AuthShell>
       <InstallAppPrompt />

@@ -4,8 +4,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   BarChart3,
   Boxes,
+  CalendarRange,
+  Contact,
   Globe2,
-  Handshake,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -37,14 +38,27 @@ type NavItem = {
 const operationNav: NavItem[] = [
   { to: '/', label: 'Inicio', icon: LayoutDashboard, module: 'dashboard' },
   { to: '/ventas', label: 'Ventas', icon: ShoppingCart, module: 'sales' },
+  {
+    to: '/ventas/tasas',
+    label: 'Tasas BCV',
+    icon: CalendarRange,
+    adminOnly: true,
+    module: 'sales',
+  },
+  {
+    to: '/ventas/reportes',
+    label: 'Reportes de ventas',
+    icon: BarChart3,
+    module: 'sales',
+  },
   { to: '/catalogo', label: 'Catálogo', icon: Package, module: 'catalog' },
-  { to: '/inventario', label: 'Inventario', icon: Boxes, soon: true, module: 'inventory' },
+  { to: '/inventario', label: 'Inventario', icon: Boxes, module: 'inventory' },
   { to: '/finanzas', label: 'Finanzas', icon: Wallet, soon: true, module: 'finance' },
   { to: '/reportes', label: 'Reportes', icon: BarChart3, soon: true, module: 'reports' },
 ]
 
 const adminNav: NavItem[] = [
-  { to: '/admin/aliados', label: 'Aliados', icon: Handshake, adminOnly: true },
+  { to: '/admin/clientes', label: 'Clientes', icon: Contact, adminOnly: true },
   { to: '/admin/usuarios', label: 'Usuarios', icon: Users, adminOnly: true },
   { to: '/tienda', label: 'Tienda online', icon: Globe2, soon: true, module: 'store' },
   { to: '/ajustes', label: 'Ajustes', icon: Settings },
@@ -111,6 +125,7 @@ function SidebarBody({
     (!item.module || hasModuleAccess(me.user.role, me.user.modules, item.module))
   const operationItems = operationNav.filter(canSeeItem)
   const adminItems = adminNav.filter(canSeeItem)
+  const allItems = [...operationItems, ...adminItems]
 
   const handleSignOut = async () => {
     await signOutAndReset(queryClient)
@@ -120,10 +135,16 @@ function SidebarBody({
   const renderSection = (items: NavItem[]) => (
     <div className="space-y-1">
       {items.map((item) => {
+        const hasDeeperMatch = allItems.some(
+          (other) =>
+            other !== item &&
+            other.to.startsWith(`${item.to}/`) &&
+            (pathname === other.to || pathname.startsWith(`${other.to}/`)),
+        )
         const active =
           item.to === '/'
             ? pathname === '/'
-            : pathname === item.to || pathname.startsWith(`${item.to}/`)
+            : !hasDeeperMatch && (pathname === item.to || pathname.startsWith(`${item.to}/`))
         return <NavLink key={item.to} item={item} active={active} onNavigate={onNavigate} />
       })}
     </div>
@@ -134,7 +155,7 @@ function SidebarBody({
       <div className="px-1 pt-1">
         <BrandMark />
         <p className="mt-3 px-1 text-[11px] font-medium uppercase tracking-[0.16em] text-black/35">
-          Backoffice de aliados
+          Portal Comercial de clientes
         </p>
       </div>
 

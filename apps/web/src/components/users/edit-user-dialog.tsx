@@ -60,7 +60,7 @@ export function EditUserDialog({
       setError(null)
 
       if (!isGlobalRole(value.role) && !value.partnerId) {
-        setError('Selecciona el aliado al que pertenece el usuario.')
+        setError('Selecciona el cliente al que pertenece el usuario.')
         return
       }
 
@@ -107,7 +107,7 @@ export function EditUserDialog({
           </div>
           <DialogTitle>Editar acceso</DialogTitle>
           <DialogDescription>
-            Cambia el nombre, el rol o el aliado de {user.name}.
+            Cambia el nombre, el rol o el cliente de {user.name}.
           </DialogDescription>
         </DialogHeader>
 
@@ -168,8 +168,8 @@ export function EditUserDialog({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="partner_collaborator">Colaborador del aliado</SelectItem>
-                    <SelectItem value="partner_admin">Admin. del aliado</SelectItem>
+                    <SelectItem value="partner_collaborator">Colaborador del cliente</SelectItem>
+                    <SelectItem value="partner_admin">Admin. del cliente</SelectItem>
                     <SelectItem value="collaborator">Colaborador global</SelectItem>
                     <SelectItem value="admin">Administrador</SelectItem>
                   </SelectContent>
@@ -191,7 +191,7 @@ export function EditUserDialog({
                   name="partnerId"
                   children={(field) => (
                     <div className="space-y-2">
-                      <Label>Aliado</Label>
+                      <Label>Cliente</Label>
                       <Select
                         value={field.state.value}
                         onValueChange={(value) => field.handleChange(value)}
@@ -200,7 +200,7 @@ export function EditUserDialog({
                         <SelectTrigger className="h-11 w-full rounded-xl border-black/15">
                           <SelectValue
                             placeholder={
-                              partners.isLoading ? 'Cargando aliados…' : 'Selecciona un aliado'
+                              partners.isLoading ? 'Cargando clientes…' : 'Selecciona un cliente'
                             }
                           />
                         </SelectTrigger>

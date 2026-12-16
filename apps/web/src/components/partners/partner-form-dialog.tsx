@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from '@tanstack/react-form'
-import { Handshake, Loader2, Pencil } from 'lucide-react'
+import { Loader2, Pencil, UserRoundPlus } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Partner } from '@ecomaster/shared'
+import {
+  CLIENT_TYPE_DESCRIPTIONS,
+  CLIENT_TYPE_LABELS,
+  type ClientTypeId,
+  type Partner,
+} from '@ecomaster/shared'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -24,7 +29,11 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { apiFetch, errorMessage, jsonBody } from '@/lib/api'
-import { channelOptionsQuery } from '@/lib/queries'
+import {
+  channelOptionsQuery,
+  clientTypesQuery,
+  inventoryWarehouseOptionsQuery,
+} from '@/lib/queries'
 
 export function PartnerFormDialog({
   open,
@@ -39,17 +48,25 @@ export function PartnerFormDialog({
   const [error, setError] = useState<string | null>(null)
   const isEditing = Boolean(partner)
   const { data: channels = [] } = useQuery(channelOptionsQuery())
+  const { data: clientTypes = [] } = useQuery(clientTypesQuery)
+  const { data: warehouses = [] } = useQuery(inventoryWarehouseOptionsQuery)
+  const activeWarehouses = warehouses.filter((warehouse) => warehouse.status === 'active')
+  const fallbackWarehouseId =
+    activeWarehouses.find((warehouse) => warehouse.isDefault)?.id ??
+    activeWarehouses[0]?.id ??
+    'wh-principal'
 
   const form = useForm({
     defaultValues: {
       name: partner?.name ?? '',
       alias: partner?.alias ?? '',
       rif: partner?.rif ?? '',
-      type: (partner?.type ?? 'permanente') as 'permanente' | 'bazar',
+      clientTypeId: (partner?.clientTypeId ?? 'comercial') as ClientTypeId,
+      documentId: partner?.documentId ?? '',
       currency: (partner?.currency ?? 'USD') as 'USD' | 'EUR' | 'VES',
       channelId: partner?.channelId ?? '',
+      defaultWarehouseId: partner?.defaultWarehouseId ?? '',
       status: (partner?.status ?? 'active') as 'active' | 'inactive',
-      profitWarehouseCode: partner?.profitWarehouseCode ?? '',
       contactName: partner?.contactName ?? '',
       contactPhone: partner?.contactPhone ?? '',
       contactEmail: partner?.contactEmail ?? '',
@@ -58,41 +75,34 @@ export function PartnerFormDialog({
     onSubmit: async ({ value }) => {
       setError(null)
 
+      const payload = {
+        name: value.name.trim(),
+        alias: value.alias.trim(),
+        rif: value.rif.trim().toUpperCase(),
+        clientTypeId: value.clientTypeId,
+        documentId: value.clientTypeId === 'empleado' ? value.documentId.trim() : '',
+        currency: value.currency,
+        channelId: value.channelId,
+        defaultWarehouseId: value.defaultWarehouseId,
+        contactName: value.contactName.trim(),
+        contactPhone: value.contactPhone.trim(),
+        contactEmail: value.contactEmail.trim(),
+        notes: value.notes.trim(),
+      }
+
       try {
         if (partner) {
           await apiFetch(`/api/admin/partners/${partner.id}`, {
             method: 'PATCH',
             body: jsonBody({
-              name: value.name.trim(),
-              alias: value.alias.trim(),
-              rif: value.rif.trim().toUpperCase(),
-              type: value.type,
-              currency: value.currency,
-              channelId: value.channelId,
+              ...payload,
               status: value.status,
-              profitWarehouseCode: value.profitWarehouseCode.trim(),
-              contactName: value.contactName.trim(),
-              contactPhone: value.contactPhone.trim(),
-              contactEmail: value.contactEmail.trim(),
-              notes: value.notes.trim(),
             }),
           })
         } else {
           await apiFetch('/api/admin/partners', {
             method: 'POST',
-            body: jsonBody({
-              name: value.name.trim(),
-              alias: value.alias.trim(),
-              rif: value.rif.trim().toUpperCase(),
-              type: value.type,
-              currency: value.currency,
-              channelId: value.channelId,
-              profitWarehouseCode: value.profitWarehouseCode.trim(),
-              contactName: value.contactName.trim(),
-              contactPhone: value.contactPhone.trim(),
-              contactEmail: value.contactEmail.trim(),
-              notes: value.notes.trim(),
-            }),
+            body: jsonBody(payload),
           })
         }
 
@@ -102,7 +112,7 @@ export function PartnerFormDialog({
         await queryClient.invalidateQueries({ queryKey: ['users'] })
         await queryClient.invalidateQueries({ queryKey: ['invites'] })
         await queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-        toast.success(isEditing ? 'Aliado actualizado' : 'Aliado creado')
+        toast.success(isEditing ? 'Cliente actualizado' : 'Cliente creado')
         onOpenChange(false)
       } catch (submitError) {
         setError(errorMessage(submitError))
@@ -118,17 +128,24 @@ export function PartnerFormDialog({
       name: partner?.name ?? '',
       alias: partner?.alias ?? '',
       rif: partner?.rif ?? '',
-      type: (partner?.type ?? 'permanente') as 'permanente' | 'bazar',
+      clientTypeId: (partner?.clientTypeId ?? 'comercial') as ClientTypeId,
+      documentId: partner?.documentId ?? '',
       currency: (partner?.currency ?? 'USD') as 'USD' | 'EUR' | 'VES',
       channelId: partner?.channelId ?? '',
+      defaultWarehouseId: partner?.defaultWarehouseId ?? '',
       status: (partner?.status ?? 'active') as 'active' | 'inactive',
-      profitWarehouseCode: partner?.profitWarehouseCode ?? '',
       contactName: partner?.contactName ?? '',
       contactPhone: partner?.contactPhone ?? '',
       contactEmail: partner?.contactEmail ?? '',
       notes: partner?.notes ?? '',
     })
   }, [open, partner?.id])
+
+  useEffect(() => {
+    if (!open || partner) return
+    if (form.state.values.defaultWarehouseId) return
+    form.setFieldValue('defaultWarehouseId', fallbackWarehouseId)
+  }, [open, partner, fallbackWarehouseId, form])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -138,13 +155,13 @@ export function PartnerFormDialog({
             {isEditing ? (
               <Pencil className="size-4 text-[#0A0A0A]" />
             ) : (
-              <Handshake className="size-4 text-[#0A0A0A]" />
+              <UserRoundPlus className="size-4 text-[#0A0A0A]" />
             )}
           </div>
-          <DialogTitle>{isEditing ? 'Editar aliado' : 'Nuevo aliado'}</DialogTitle>
+          <DialogTitle>{isEditing ? 'Editar cliente' : 'Nuevo cliente'}</DialogTitle>
           <DialogDescription>
-            Define el nombre, alias y RIF del aliado, además de su moneda base y datos de contacto.
-            Estos datos se usarán en ventas, inventario y finanzas.
+            Define el tipo de cliente, su nombre y canal de precios. Los datos de contacto y las
+            notas son opcionales.
           </DialogDescription>
         </DialogHeader>
 
@@ -160,7 +177,7 @@ export function PartnerFormDialog({
             name="name"
             children={(field) => (
               <div className="space-y-2">
-                <Label htmlFor={field.name}>Nombre del aliado</Label>
+                <Label htmlFor={field.name}>Nombre del cliente</Label>
                 <Input
                   id={field.name}
                   name={field.name}
@@ -216,28 +233,81 @@ export function PartnerFormDialog({
             />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <form.Field
-              name="type"
-              children={(field) => (
-                <div className="space-y-2">
-                  <Label>Tipo de operación</Label>
-                  <Select
-                    value={field.state.value}
-                    onValueChange={(value) => field.handleChange(value as 'permanente' | 'bazar')}
-                  >
-                    <SelectTrigger className="h-11 w-full rounded-xl border-black/15">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="permanente">Permanente</SelectItem>
-                      <SelectItem value="bazar">Bazar / eventual</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-            />
+          <form.Field
+            name="clientTypeId"
+            children={(field) => (
+              <div className="space-y-2">
+                <Label>Tipo de cliente</Label>
+                <Select
+                  value={field.state.value}
+                  onValueChange={(value) => field.handleChange(value as ClientTypeId)}
+                >
+                  <SelectTrigger className="h-11 w-full rounded-xl border-black/15">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {clientTypes.length > 0
+                      ? clientTypes.map((type) => (
+                          <SelectItem key={type.id} value={type.id}>
+                            {type.name}
+                          </SelectItem>
+                        ))
+                      : (Object.keys(CLIENT_TYPE_LABELS) as ClientTypeId[]).map((type) => (
+                          <SelectItem key={type} value={type}>
+                            {CLIENT_TYPE_LABELS[type]}
+                          </SelectItem>
+                        ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-[11px] leading-4 text-black/40">
+                  {clientTypes.find((type) => type.id === field.state.value)?.description ??
+                    CLIENT_TYPE_DESCRIPTIONS[field.state.value]}
+                </p>
+              </div>
+            )}
+          />
 
+          <form.Subscribe
+            selector={(state) => state.values.clientTypeId}
+            children={(clientTypeId) =>
+              clientTypeId === 'empleado' ? (
+                <div className="rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] p-4">
+                  <form.Field
+                    name="documentId"
+                    children={(field) => (
+                      <div className="space-y-2">
+                        <Label htmlFor={field.name}>Cédula del empleado</Label>
+                        <Input
+                          id={field.name}
+                          name={field.name}
+                          placeholder="V-12345678"
+                          value={field.state.value}
+                          onBlur={field.handleBlur}
+                          onChange={(event) => field.handleChange(event.target.value)}
+                          maxLength={30}
+                          autoCapitalize="characters"
+                          className="h-11 rounded-xl border-black/15 bg-white"
+                          required
+                        />
+                        <p className="text-[11px] leading-4 text-[#1D4ED8]/70">
+                          El empleado escribirá esta cédula en el portal de ventas. Debe ser única
+                          entre los empleados.
+                        </p>
+                      </div>
+                    )}
+                  />
+                </div>
+              ) : clientTypeId === 'evento' ? (
+                <div className="rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-4 text-[12px] leading-5 text-[#92400E]">
+                  Este es el cliente global para las ventas de eventos. Solo puede existir un
+                  cliente de este tipo: úsalo en el punto de venta y etiqueta cada venta con su
+                  evento.
+                </div>
+              ) : null
+            }
+          />
+
+          <div className="grid gap-4 sm:grid-cols-2">
             <form.Field
               name="currency"
               children={(field) => (
@@ -283,7 +353,7 @@ export function PartnerFormDialog({
                     </Select>
                     {field.state.value === 'inactive' ? (
                       <p className="text-[11px] leading-4 text-black/40">
-                        Sus usuarios quedarán suspendidos hasta que reactives el aliado.
+                        Sus usuarios quedarán suspendidos hasta que reactives el cliente.
                       </p>
                     ) : null}
                   </div>
@@ -329,12 +399,13 @@ export function PartnerFormDialog({
                     </SelectContent>
                   </Select>
                   <p className="text-[11px] leading-4 text-black/40">
-                    El canal debe estar en la misma moneda que el aliado ({form.state.values.currency}).
-                    Varios aliados pueden compartir el mismo canal.
+                    El canal debe estar en la misma moneda que el cliente (
+                    {form.state.values.currency}). Varios clientes pueden compartir el mismo canal.
                   </p>
                   {options.length === 0 ? (
                     <p className="text-[11px] font-medium text-red-600">
-                      No hay canales en {form.state.values.currency}. Crea uno en Catálogo antes de guardar.
+                      No hay canales en {form.state.values.currency}. Crea uno en Catálogo antes de
+                      guardar.
                     </p>
                   ) : null}
                 </div>
@@ -343,19 +414,30 @@ export function PartnerFormDialog({
           />
 
           <form.Field
-            name="profitWarehouseCode"
+            name="defaultWarehouseId"
             children={(field) => (
               <div className="space-y-2">
-                <Label htmlFor={field.name}>Código de almacén en Profit (opcional)</Label>
-                <Input
-                  id={field.name}
-                  name={field.name}
-                  placeholder="Ej. ALIADO-MF"
+                <Label>Almacén por defecto</Label>
+                <Select
                   value={field.state.value}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  className="h-11 rounded-xl border-black/15"
-                />
+                  onValueChange={(value) => field.handleChange(value)}
+                >
+                  <SelectTrigger className="h-11 w-full rounded-xl border-black/15">
+                    <SelectValue placeholder="Selecciona un almacén" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {activeWarehouses.map((warehouse) => (
+                      <SelectItem key={warehouse.id} value={warehouse.id}>
+                        {warehouse.name}
+                        {warehouse.isDefault ? ' · principal' : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-[11px] leading-4 text-black/40">
+                  Se propone automáticamente al registrar una venta de este cliente. El vendedor
+                  puede cambiarlo en el punto de venta.
+                </p>
               </div>
             )}
           />
@@ -408,7 +490,7 @@ export function PartnerFormDialog({
                       id={field.name}
                       name={field.name}
                       type="email"
-                      placeholder="contacto@aliado.com"
+                      placeholder="contacto@cliente.com"
                       value={field.state.value}
                       onBlur={field.handleBlur}
                       onChange={(event) => field.handleChange(event.target.value)}
@@ -454,16 +536,36 @@ export function PartnerFormDialog({
             </Button>
             <form.Subscribe
               selector={(state) =>
-                [state.canSubmit, state.isSubmitting, state.values.channelId] as const
+                [
+                  state.canSubmit,
+                  state.isSubmitting,
+                  state.values.channelId,
+                  state.values.defaultWarehouseId,
+                  state.values.clientTypeId,
+                  state.values.documentId,
+                ] as const
               }
-              children={([canSubmit, isSubmitting, channelId]) => (
+              children={([
+                canSubmit,
+                isSubmitting,
+                channelId,
+                defaultWarehouseId,
+                clientTypeId,
+                documentId,
+              ]) => (
                 <Button
                   type="submit"
-                  disabled={!canSubmit || isSubmitting || !channelId}
+                  disabled={
+                    !canSubmit ||
+                    isSubmitting ||
+                    !channelId ||
+                    !defaultWarehouseId ||
+                    (clientTypeId === 'empleado' && !documentId.trim())
+                  }
                   className="rounded-xl bg-[#BCD86C] text-[#0A0A0A] hover:bg-[#BCD86C]/85"
                 >
                   {isSubmitting ? <Loader2 className="size-4 animate-spin" /> : null}
-                  {isEditing ? 'Guardar cambios' : 'Crear aliado'}
+                  {isEditing ? 'Guardar cambios' : 'Crear cliente'}
                 </Button>
               )}
             />

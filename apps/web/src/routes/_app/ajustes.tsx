@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { signOutAndReset } from '@/lib/auth'
 import { useMe } from '@/lib/auth-context'
-import { initials, partnerTypeLabel } from '@/lib/format'
+import { initials } from '@/lib/format'
 
 export const Route = createFileRoute('/_app/ajustes')({
   component: SettingsPage,
@@ -35,7 +35,7 @@ function SettingsPage() {
       <PageHeader
         eyebrow="Cuenta"
         title="Ajustes"
-        description="Tu perfil, seguridad y preferencias de acceso al backoffice."
+        description="Tu perfil, seguridad y preferencias de acceso al Portal Comercial."
         actions={
           <Button variant="outline" onClick={handleSignOut} className="rounded-xl border-black/10">
             <LogOut className="size-4" />
@@ -78,7 +78,7 @@ function SettingsPage() {
                   Alcance
                 </p>
                 <p className="mt-2 text-sm font-medium text-[#0A0A0A]">
-                  {isGlobal ? 'Todos los aliados' : 'Solo tu aliado'}
+                  {isGlobal ? 'Todos los clientes' : 'Solo tu cliente'}
                 </p>
               </div>
             </div>
@@ -87,14 +87,14 @@ function SettingsPage() {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
-                    Aliado
+                    Cliente
                   </p>
                   <p className="mt-2 text-sm font-medium text-[#0A0A0A]">
                     {me.partner?.name ?? 'Eco Master · acceso global'}
                   </p>
                   {me.partner ? (
                     <p className="mt-1 text-xs text-black/40">
-                      {partnerTypeLabel(me.partner.type)} · {me.partner.currency}
+                      {me.partner.clientTypeName} · {me.partner.currency}
                     </p>
                   ) : null}
                 </div>
@@ -162,14 +162,14 @@ function SettingsPage() {
                   ? 'Acceso global'
                   : isGlobal
                     ? 'Acceso global por módulos'
-                    : 'Acceso aislado por aliado'}
+                    : 'Acceso aislado por cliente'}
               </p>
               <p className="mt-1 text-xs leading-5 text-black/45">
                 {isAdmin
-                  ? 'Como administrador puedes gestionar todos los aliados, usuarios e invitaciones. Cada acción queda registrada en la actividad del backoffice.'
+                  ? 'Como administrador puedes gestionar todos los clientes, usuarios e invitaciones. Cada acción queda registrada en la actividad del Portal Comercial.'
                   : isGlobal
-                    ? 'Puedes consultar la operación de todos los aliados en los módulos habilitados por el administrador. No puedes gestionar aliados ni usuarios.'
-                    : 'Tu usuario solo puede ver la información de tu aliado. Las ventas, el inventario y las finanzas se incorporarán respetando este aislamiento.'}
+                    ? 'Puedes consultar la operación de todos los clientes en los módulos habilitados por el administrador. No puedes gestionar clientes ni usuarios.'
+                    : 'Tu usuario solo puede ver la información de tu cliente. Las ventas, el inventario y las finanzas se incorporan respetando este aislamiento.'}
               </p>
             </div>
           </CardContent>
@@ -181,9 +181,9 @@ function SettingsPage() {
               <Sparkles className="size-4 text-[#BCD86C]" />
             </div>
             <div>
-              <p className="text-sm font-medium text-[#0A0A0A]">Eco Master Backoffice</p>
+              <p className="text-sm font-medium text-[#0A0A0A]">Eco Master Portal Comercial</p>
               <p className="mt-1 text-xs leading-5 text-black/45">
-                Fase 1 · Accesos, aliados y usuarios. Versión 0.1.0. La aplicación se actualiza
+                Fase 1 · Accesos, clientes y usuarios. Versión 0.1.0. La aplicación se actualiza
                 automáticamente cuando hay una versión nueva disponible.
               </p>
             </div>

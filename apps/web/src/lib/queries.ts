@@ -2,8 +2,11 @@ import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import type {
   CatalogProduct,
   Category,
+  ClientType,
+  ClientTypeId,
   Currency,
   DashboardSummary,
+  ExchangeRate,
   InvitePreview,
   InviteRow,
   Paginated,
@@ -11,15 +14,29 @@ import type {
   PriceHistoryEntry,
   Channel,
   ChannelPrice,
+  ChannelPriceSheet,
   Product,
   ProductComponent,
+  InventoryMovement,
+  InventoryMovementType,
+  InventoryStockRow,
   ModuleKey,
   ProductStatus,
   ProductType,
   Role,
   Sale,
   SaleDetail,
+  SaleReportHeader,
+  SaleReportItem,
+  SaleSellerOption,
+  SalesEvent,
+  SalesReportSummary,
+  CombinedSaleReport,
+  ProductSalesMovement,
+  StockStatus,
   UserRow,
+  Warehouse,
+  WarehouseOption,
 } from '@ecomaster/shared'
 import { apiFetch } from './api'
 
@@ -36,7 +53,8 @@ export type Me = {
   partner: {
     id: string
     name: string
-    type: 'permanente' | 'bazar'
+    clientTypeId: ClientTypeId
+    clientTypeName: string
     currency: Currency
     channelId: string
     status: 'active' | 'inactive'
@@ -46,10 +64,13 @@ export type Me = {
 export type PartnerOption = {
   id: string
   name: string
-  type: 'permanente' | 'bazar'
+  clientTypeId: ClientTypeId
+  clientTypeName: string
   currency: Currency
   channelId: string
   channelName: string
+  defaultWarehouseId: string
+  defaultWarehouseName: string
   contactPhone: string | null
 }
 
@@ -73,7 +94,14 @@ export type InvitesQuery = {
 export type PartnersQuery = {
   search?: string
   status?: 'active' | 'inactive'
-  type?: 'permanente' | 'bazar'
+  clientTypeId?: ClientTypeId
+  page?: number
+  pageSize?: number
+}
+
+export type EventsQuery = {
+  search?: string
+  status?: 'active' | 'closed'
   page?: number
   pageSize?: number
 }
@@ -108,15 +136,68 @@ export type ChannelPricesQuery = {
   status?: 'active' | 'inactive'
 }
 
+export type ChannelPriceSheetQuery = {
+  search?: string
+  status?: 'active' | 'inactive'
+  page?: number
+  pageSize?: number
+}
+
 export type SalesQuery = {
   search?: string
   partnerId?: string
+  eventId?: string
+  sellerId?: string
   status?: 'confirmed' | 'cancelled'
   paymentStatus?: 'unpaid' | 'partial' | 'paid'
   from?: string
   to?: string
   page?: number
   pageSize?: number
+}
+
+export type InventoryStockQuery = {
+  warehouseId?: string
+  search?: string
+  status?: StockStatus
+  page?: number
+  pageSize?: number
+}
+
+export type InventoryMovementsQuery = {
+  warehouseId?: string
+  productId?: string
+  type?: InventoryMovementType
+  search?: string
+  from?: string
+  to?: string
+  page?: number
+  pageSize?: number
+}
+
+export type InventoryWarehousesQuery = {
+  search?: string
+  status?: 'active' | 'inactive'
+  page?: number
+  pageSize?: number
+}
+
+export type SalesReportQuery = {
+  search?: string
+  partnerId?: string
+  eventId?: string
+  sellerId?: string
+  productId?: string
+  status?: 'confirmed' | 'cancelled'
+  from?: string
+  to?: string
+  page?: number
+  pageSize?: number
+}
+
+export type SalesReportResponse<T> = Paginated<T> & {
+  summary: SalesReportSummary
+  showEur?: boolean
 }
 
 function withQuery(path: string, params: Record<string, string | number | undefined>) {
@@ -159,7 +240,7 @@ export function partnersQuery(params: PartnersQuery = {}) {
         withQuery('/api/admin/partners', {
           search: params.search,
           status: params.status,
-          type: params.type,
+          clientTypeId: params.clientTypeId,
           page: params.page,
           pageSize: params.pageSize,
         }),
@@ -175,6 +256,13 @@ export const partnerOptionsQuery = queryOptions({
       (response) => response.data,
     ),
   staleTime: 60_000,
+})
+
+export const clientTypesQuery = queryOptions({
+  queryKey: ['client-types'],
+  queryFn: () =>
+    apiFetch<{ data: ClientType[] }>('/api/admin/partners/types').then((response) => response.data),
+  staleTime: 5 * 60_000,
 })
 
 export function productsQuery(params: ProductsQuery = {}) {
@@ -238,10 +326,7 @@ export function channelsQuery(params: ChannelsQuery = {}) {
   })
 }
 
-export function channelOptionsQuery(
-  currency?: Currency,
-  status?: 'active' | 'inactive',
-) {
+export function channelOptionsQuery(currency?: Currency, status?: 'active' | 'inactive') {
   return queryOptions({
     queryKey: ['channel-options', currency ?? null, status ?? null],
     queryFn: () =>
@@ -266,6 +351,60 @@ export function channelPricesQuery(channelId: string, params: ChannelPricesQuery
   })
 }
 
+export function channelQuery(channelId: string) {
+  return queryOptions({
+    queryKey: ['channel', channelId],
+    queryFn: () =>
+      apiFetch<{ data: Channel }>(`/api/catalog/channels/${channelId}`).then(
+        (response) => response.data,
+      ),
+    staleTime: 30_000,
+    enabled: Boolean(channelId),
+  })
+}
+
+export function channelPriceSheetQuery(
+  channelId: string,
+  params: ChannelPriceSheetQuery = {},
+) {
+  return queryOptions({
+    queryKey: ['channel-price-sheet', channelId, params],
+    queryFn: () =>
+      apiFetch<ChannelPriceSheet>(
+        withQuery(`/api/catalog/channels/${channelId}/price-sheet`, {
+          search: params.search,
+          status: params.status,
+          page: params.page,
+          pageSize: params.pageSize,
+        }),
+      ),
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+    enabled: Boolean(channelId),
+  })
+}
+
+/** Trae toda la lista de precios del canal para exportar o generar la plantilla. */
+export function fetchChannelPriceSheetAll(
+  channelId: string,
+  params: Pick<ChannelPriceSheetQuery, 'search' | 'status'> = {},
+) {
+  return apiFetch<ChannelPriceSheet>(
+    withQuery(`/api/catalog/channels/${channelId}/price-sheet`, {
+      search: params.search,
+      status: params.status,
+      page: 1,
+      pageSize: 5000,
+    }),
+  )
+}
+
+/** Trae todos los productos creados en el catálogo para la hoja Catálogo del Excel. */
+export async function fetchCatalogProductsAll() {
+  const response = await apiFetch<{ data: Product[] }>('/api/catalog/products/all')
+  return response.data
+}
+
 export function productHistoryQuery(productId: string, channelId: string) {
   return queryOptions({
     queryKey: ['product-history', productId, channelId],
@@ -280,9 +419,9 @@ export function productComponentsQuery(productId: string) {
   return queryOptions({
     queryKey: ['product-components', productId],
     queryFn: () =>
-      apiFetch<{ data: ProductComponent[] }>(
-        `/api/catalog/products/${productId}/components`,
-      ).then((response) => response.data),
+      apiFetch<{ data: ProductComponent[] }>(`/api/catalog/products/${productId}/components`).then(
+        (response) => response.data,
+      ),
   })
 }
 
@@ -329,6 +468,8 @@ export function salesQuery(params: SalesQuery = {}) {
         withQuery('/api/sales', {
           search: params.search,
           partnerId: params.partnerId,
+          eventId: params.eventId,
+          sellerId: params.sellerId,
           status: params.status,
           paymentStatus: params.paymentStatus,
           from: params.from,
@@ -341,13 +482,32 @@ export function salesQuery(params: SalesQuery = {}) {
   })
 }
 
+export function eventsQuery(params: EventsQuery = {}) {
+  return queryOptions({
+    queryKey: ['events', params],
+    queryFn: () =>
+      apiFetch<Paginated<SalesEvent>>(
+        withQuery('/api/events', {
+          search: params.search,
+          status: params.status,
+          page: params.page,
+          pageSize: params.pageSize,
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  })
+}
+
 export type SalesPartnerOption = {
   id: string
   name: string
-  type: 'permanente' | 'bazar'
+  clientTypeId: ClientTypeId
+  clientTypeName: string
   currency: Currency
   channelId: string
   channelName: string
+  defaultWarehouseId: string
+  defaultWarehouseName: string
   contactPhone: string | null
 }
 
@@ -361,23 +521,52 @@ export const salesPartnerOptionsQuery = queryOptions({
 })
 
 export type SalesRate = {
+  requestedDate: string
   date: string
   usdRate: number
   eurRate: number | null
   source: 'bcv'
 }
 
-export const salesRateQuery = queryOptions({
-  queryKey: ['sales-rate'],
-  queryFn: () =>
-    apiFetch<{ data: SalesRate }>('/api/sales/rates').then((response) => response.data),
-  staleTime: 60_000,
-})
+export function salesRateQuery(date?: string) {
+  return queryOptions({
+    queryKey: ['sales-rate', date ?? 'latest'],
+    queryFn: () =>
+      apiFetch<{ data: SalesRate }>(withQuery('/api/sales/rates', { date })).then(
+        (response) => response.data,
+      ),
+    staleTime: 60_000,
+  })
+}
+
+export type ExchangeRatesQuery = {
+  from?: string
+  to?: string
+  page?: number
+  pageSize?: number
+}
+
+export function exchangeRatesQuery(params: ExchangeRatesQuery = {}) {
+  return queryOptions({
+    queryKey: ['exchange-rates', params],
+    queryFn: () =>
+      apiFetch<Paginated<ExchangeRate>>(
+        withQuery('/api/exchange-rates', {
+          from: params.from,
+          to: params.to,
+          page: params.page,
+          pageSize: params.pageSize,
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  })
+}
 
 export function saleQuery(id: string) {
   return queryOptions({
     queryKey: ['sale', id],
-    queryFn: () => apiFetch<{ data: SaleDetail }>(`/api/sales/${id}`).then((response) => response.data),
+    queryFn: () =>
+      apiFetch<{ data: SaleDetail }>(`/api/sales/${id}`).then((response) => response.data),
   })
 }
 
@@ -388,6 +577,154 @@ export function invitePreviewQuery(token: string) {
       apiFetch<{ data: InvitePreview }>(`/api/invites/${token}`).then((response) => response.data),
     staleTime: 10_000,
     retry: false,
+  })
+}
+
+export const salesSellerOptionsQuery = queryOptions({
+  queryKey: ['sales-seller-options'],
+  queryFn: () =>
+    apiFetch<{ data: SaleSellerOption[] }>('/api/sales/sellers').then((response) => response.data),
+  staleTime: 60_000,
+})
+
+export const salesWarehouseOptionsQuery = queryOptions({
+  queryKey: ['sales-warehouse-options'],
+  queryFn: () =>
+    apiFetch<{ data: WarehouseOption[] }>('/api/sales/warehouses').then(
+      (response) => response.data,
+    ),
+  staleTime: 60_000,
+})
+
+function reportQuery(path: string, params: SalesReportQuery) {
+  return withQuery(path, {
+    search: params.search,
+    partnerId: params.partnerId,
+    eventId: params.eventId,
+    sellerId: params.sellerId,
+    productId: params.productId,
+    status: params.status,
+    from: params.from,
+    to: params.to,
+    page: params.page,
+    pageSize: params.pageSize,
+  })
+}
+
+export function salesItemsReportQuery(params: SalesReportQuery = {}) {
+  return queryOptions({
+    queryKey: ['sales-report', 'items', params],
+    queryFn: () =>
+      apiFetch<SalesReportResponse<SaleReportItem>>(
+        reportQuery('/api/sales/reports/items', params),
+      ),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function salesHeadersReportQuery(params: SalesReportQuery = {}) {
+  return queryOptions({
+    queryKey: ['sales-report', 'sales', params],
+    queryFn: () =>
+      apiFetch<SalesReportResponse<SaleReportHeader>>(
+        reportQuery('/api/sales/reports/sales', params),
+      ),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function combinedSalesReportQuery(params: SalesReportQuery = {}) {
+  return queryOptions({
+    queryKey: ['sales-report', 'combined', params],
+    queryFn: () =>
+      apiFetch<SalesReportResponse<CombinedSaleReport>>(
+        reportQuery('/api/sales/reports/combined', params),
+      ),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function productSalesReportQuery(params: SalesReportQuery = {}) {
+  return queryOptions({
+    queryKey: ['sales-report', 'products', params],
+    queryFn: () =>
+      apiFetch<SalesReportResponse<ProductSalesMovement>>(
+        reportQuery('/api/sales/reports/products', params),
+      ),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export const inventoryWarehouseOptionsQuery = queryOptions({
+  queryKey: ['inventory-warehouse-options'],
+  queryFn: () =>
+    apiFetch<{ data: WarehouseOption[] }>('/api/inventory/warehouses/options').then(
+      (response) => response.data,
+    ),
+  staleTime: 60_000,
+})
+
+export const inventoryProductOptionsQuery = queryOptions({
+  queryKey: ['inventory-product-options'],
+  queryFn: () =>
+    apiFetch<{
+      data: Array<{ id: string; sku: string; name: string; barcode: string | null }>
+    }>('/api/inventory/products/options').then((response) => response.data),
+  staleTime: 60_000,
+})
+
+export function inventoryWarehousesQuery(params: InventoryWarehousesQuery = {}) {
+  return queryOptions({
+    queryKey: ['inventory-warehouses', params],
+    queryFn: () =>
+      apiFetch<Paginated<Warehouse>>(
+        withQuery('/api/inventory/warehouses', {
+          search: params.search,
+          status: params.status,
+          page: params.page,
+          pageSize: params.pageSize,
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function inventoryStockQuery(params: InventoryStockQuery = {}) {
+  return queryOptions({
+    queryKey: ['inventory-stock', params],
+    queryFn: () =>
+      apiFetch<
+        Paginated<InventoryStockRow> & { warehouse: { id: string; name: string } }
+      >(
+        withQuery('/api/inventory/stock', {
+          warehouseId: params.warehouseId,
+          search: params.search,
+          status: params.status,
+          page: params.page,
+          pageSize: params.pageSize,
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function inventoryMovementsQuery(params: InventoryMovementsQuery = {}) {
+  return queryOptions({
+    queryKey: ['inventory-movements', params],
+    queryFn: () =>
+      apiFetch<Paginated<InventoryMovement>>(
+        withQuery('/api/inventory/movements', {
+          warehouseId: params.warehouseId,
+          productId: params.productId,
+          type: params.type,
+          search: params.search,
+          from: params.from,
+          to: params.to,
+          page: params.page,
+          pageSize: params.pageSize,
+        }),
+      ),
+    placeholderData: keepPreviousData,
   })
 }
 

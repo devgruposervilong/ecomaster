@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { History, TriangleAlert } from 'lucide-react'
+import { History, CalendarRange, BarChart3, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
-import type { CatalogProduct, Currency, DiscountType, SaleDetail } from '@ecomaster/shared'
+import type {
+  CatalogProduct,
+  Currency,
+  DiscountType,
+  SaleCustomerType,
+  SaleDetail,
+} from '@ecomaster/shared'
+import { EventFormDialog } from '@/components/events/event-form-dialog'
 import { PageHeader } from '@/components/page-header'
 import { PosCart, type PosLine } from '@/components/sales/pos-cart'
 import { PosCatalog, type PosCategory } from '@/components/sales/pos-catalog'
@@ -12,8 +19,17 @@ import { SaleDetailDialog } from '@/components/sales/sale-detail-dialog'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { apiFetch, errorMessage, jsonBody } from '@/lib/api'
+import { saleDateToIso, toBusinessDate } from '@/lib/dates'
 import { formatAmount } from '@/lib/format'
-import { meQuery, productsQuery, salesPartnerOptionsQuery, salesRateQuery } from '@/lib/queries'
+import {
+  eventsQuery,
+  meQuery,
+  productsQuery,
+  salesPartnerOptionsQuery,
+  salesRateQuery,
+  salesSellerOptionsQuery,
+  salesWarehouseOptionsQuery,
+} from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { calculatePreview, hasActivePrice, normalizeSearch } from '@/lib/sale-preview'
 
@@ -59,9 +75,30 @@ function PointOfSalePage() {
   const [mobileCartOpen, setMobileCartOpen] = useState(false)
   const [createdSaleId, setCreatedSaleId] = useState<string | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
+  const [eventId, setEventId] = useState('')
+  const [eventDialogOpen, setEventDialogOpen] = useState(false)
+  const [saleDate, setSaleDate] = useState(() => toBusinessDate())
+  const [sellerId, setSellerId] = useState('')
+  const [warehouseId, setWarehouseId] = useState('')
+  const maxSaleDate = toBusinessDate()
 
   const partners = useQuery(salesPartnerOptionsQuery)
+  const sellers = useQuery(salesSellerOptionsQuery)
+  const sellerOptions = sellers.data ?? []
+  const warehouses = useQuery(salesWarehouseOptionsQuery)
+  const warehouseOptions = warehouses.data ?? []
   const partnerOptions = partners.data ?? []
+  const isEventClient = me.data?.partner?.clientTypeId === 'evento'
+  const canUseEvents = Boolean(isGlobal) || isEventClient
+  const events = useQuery({
+    ...eventsQuery({ status: 'active', pageSize: 100 }),
+    enabled: canUseEvents,
+  })
+  const eventOptions = events.data?.data ?? []
+  const eventPartner = useMemo(
+    () => partnerOptions.find((option) => option.clientTypeId === 'evento') ?? null,
+    [partnerOptions],
+  )
 
   useEffect(() => {
     // En equipos con mouse o lector de código el foco inicial acelera el cobro;
@@ -71,11 +108,35 @@ function PointOfSalePage() {
     searchInputRef.current?.focus()
   }, [])
 
+  useEffect(() => {
+    if (sellerId || !me.data) return
+    setSellerId(me.data.user.id)
+  }, [me.data, sellerId])
+
+  useEffect(() => {
+    if (sellerOptions.length === 0) return
+    if (sellerOptions.some((seller) => seller.id === sellerId)) return
+    setSellerId(me.data?.user.id ?? sellerOptions[0]?.id ?? '')
+  }, [sellerOptions, sellerId, me.data?.user.id])
+
   const partnerId = isGlobal
     ? selectedPartnerId || (partnerOptions[0]?.id ?? '')
     : (me.data?.partner?.id ?? partnerOptions[0]?.id ?? '')
   const partner =
     partnerOptions.find((option) => option.id === partnerId) ?? partnerOptions[0] ?? null
+
+  useEffect(() => {
+    if (warehouseOptions.length === 0) return
+    if (warehouseId && warehouseOptions.some((warehouse) => warehouse.id === warehouseId)) return
+
+    const preferred =
+      (partner?.defaultWarehouseId
+        ? warehouseOptions.find((warehouse) => warehouse.id === partner.defaultWarehouseId)
+        : undefined) ??
+      warehouseOptions.find((warehouse) => warehouse.isDefault) ??
+      warehouseOptions[0]
+    if (preferred) setWarehouseId(preferred.id)
+  }, [warehouseId, warehouseOptions, partner?.defaultWarehouseId])
 
   const products = useQuery({
     ...productsQuery({
@@ -85,7 +146,7 @@ function PointOfSalePage() {
     }),
     enabled: Boolean(partner),
   })
-  const rate = useQuery(salesRateQuery)
+  const rate = useQuery(salesRateQuery(saleDate))
 
   const productRows = products.data?.data ?? []
   const productById = useMemo(
@@ -140,6 +201,10 @@ function PointOfSalePage() {
   const currency: Currency = partner?.currency ?? 'USD'
   const usdRate = rate.data?.usdRate ?? null
   const eurRate = rate.data?.eurRate ?? null
+  const saleCustomerType: SaleCustomerType =
+    partner?.clientTypeId === 'empleado' ? 'employee' : 'final_consumer'
+  const saleCustomerName =
+    saleCustomerType === 'employee' ? (partner?.name ?? 'Empleado') : 'Consumidor final'
 
   const preview = useMemo(() => {
     if (!partner || !rate.data) return null
@@ -173,7 +238,13 @@ function PointOfSalePage() {
   const total = preview?.[currency]?.total ?? 0
   const totalVes = preview?.VES.total ?? 0
   const canCheckout =
-    Boolean(partner) && lines.length > 0 && Boolean(rate.data) && !missingManual && total > 0
+    Boolean(partner) &&
+    lines.length > 0 &&
+    Boolean(rate.data) &&
+    Boolean(warehouseId) &&
+    !missingManual &&
+    total > 0 &&
+    !(partner?.clientTypeId === 'evento' && !eventId)
 
   function focusSearch() {
     searchInputRef.current?.focus()
@@ -217,6 +288,14 @@ function PointOfSalePage() {
   }
 
   function changePartner(value: string) {
+    const option = partnerOptions.find((item) => item.id === value)
+    if (eventId && option?.clientTypeId !== 'evento') setEventId('')
+    if (
+      option?.defaultWarehouseId &&
+      warehouseOptions.some((warehouse) => warehouse.id === option.defaultWarehouseId)
+    ) {
+      setWarehouseId(option.defaultWarehouseId)
+    }
     setSelectedPartnerId(value)
     try {
       window.localStorage.setItem(PARTNER_KEY, value)
@@ -226,6 +305,28 @@ function PointOfSalePage() {
     resetSale()
     setSearch('')
     setCategoryId(null)
+  }
+
+  function changeEvent(value: string) {
+    if (!value) {
+      setEventId('')
+      if (partner?.clientTypeId === 'evento') {
+        const fallback = partnerOptions.find((option) => option.clientTypeId !== 'evento')
+        if (fallback) changePartner(fallback.id)
+      }
+      return
+    }
+
+    if (partner?.clientTypeId !== 'evento') {
+      if (!eventPartner) {
+        toast.error('Crea el cliente global de eventos en la sección Clientes para usar eventos.')
+        setEventId('')
+        return
+      }
+      changePartner(eventPartner.id)
+    }
+
+    setEventId(value)
   }
 
   function pickProduct(product: CatalogProduct) {
@@ -262,7 +363,11 @@ function PointOfSalePage() {
 
   function openCheckout() {
     if (!partner) {
-      toast.error('Selecciona el aliado de la venta.')
+      toast.error('Selecciona el cliente de la venta.')
+      return
+    }
+    if (partner.clientTypeId === 'evento' && !eventId) {
+      toast.error('Selecciona un evento para vender con el cliente global de eventos.')
       return
     }
     if (lines.length === 0) {
@@ -271,6 +376,10 @@ function PointOfSalePage() {
     }
     if (!rate.data) {
       toast.error('No hay tasa BCV disponible todavía.')
+      return
+    }
+    if (!warehouseId) {
+      toast.error('Selecciona el almacén del que se descuenta el inventario.')
       return
     }
     if (missingManual) {
@@ -292,6 +401,10 @@ function PointOfSalePage() {
         method: 'POST',
         body: jsonBody({
           partnerId: partner.id,
+          ...(canUseEvents && eventId ? { eventId } : {}),
+          ...(sellerId ? { sellerId } : {}),
+          warehouseId,
+          soldAt: saleDateToIso(saleDate),
           items: lines.map((line) => ({
             productId: line.product.id,
             quantity: line.quantity,
@@ -312,6 +425,9 @@ function PointOfSalePage() {
 
       await queryClient.invalidateQueries({ queryKey: ['sales'] })
       await queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      await queryClient.invalidateQueries({ queryKey: ['inventory-stock'] })
+      await queryClient.invalidateQueries({ queryKey: ['inventory-movements'] })
+      await queryClient.invalidateQueries({ queryKey: ['sales-report'] })
 
       const created = response.data
       toast.success(
@@ -337,6 +453,19 @@ function PointOfSalePage() {
     partnerOptions,
     canSelectPartner: isGlobal,
     onPartnerChange: changePartner,
+    saleDate,
+    maxSaleDate,
+    onSaleDateChange: setSaleDate,
+    sellers: sellerOptions,
+    sellerId,
+    onSellerChange: isGlobal ? setSellerId : undefined,
+    warehouses: warehouseOptions,
+    warehouseId,
+    onWarehouseChange: setWarehouseId,
+    events: eventOptions,
+    eventId: canUseEvents ? eventId : '',
+    onEventChange: canUseEvents ? changeEvent : undefined,
+    onCreateEvent: isAdmin ? () => setEventDialogOpen(true) : undefined,
     lines,
     manualPrices,
     onQuantityChange: changeQuantity,
@@ -352,6 +481,9 @@ function PointOfSalePage() {
     usdRate,
     eurRate,
     rateDate: rate.data?.date ?? null,
+    rateLoading: rate.isLoading,
+    customerName: saleCustomerName,
+    customerType: saleCustomerType,
     onCheckout: openCheckout,
     onNewSale: () => {
       resetSale()
@@ -365,29 +497,55 @@ function PointOfSalePage() {
       <PageHeader
         eyebrow="Operación"
         title="Punto de venta"
-        description="Escanea o toca los productos para armar la cuenta. El servidor calcula los importes y congela la tasa BCV del día."
+        description="Escanea o toca los productos para armar la cuenta. El servidor calcula los importes y congela la tasa BCV de la fecha de la venta."
         className="hidden xl:flex"
         actions={
-          <Button asChild variant="outline" className="rounded-xl border-black/15">
-            <Link to="/ventas/historial">
-              <History className="size-4" />
-              Historial
-            </Link>
-          </Button>
+          <>
+            {isAdmin ? (
+              <Button asChild variant="outline" className="rounded-xl border-black/15">
+                <Link to="/ventas/tasas">
+                  <CalendarRange className="size-4" />
+                  Tasas BCV
+                </Link>
+              </Button>
+            ) : null}
+            <Button asChild variant="outline" className="rounded-xl border-black/15">
+              <Link to="/ventas/reportes">
+                <BarChart3 className="size-4" />
+                Reportes
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="rounded-xl border-black/15">
+              <Link to="/ventas/historial">
+                <History className="size-4" />
+                Historial
+              </Link>
+            </Button>
+          </>
         }
       />
 
       {rate.isError ? (
         <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[12.5px] leading-5 text-amber-900">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-          No hay tasa BCV disponible. Puedes armar la cuenta, pero no cobrar hasta que se registre
-          la tasa del día.
+          <span>
+            No hay tasa BCV disponible para la fecha de la venta. Puedes armar la cuenta, pero no
+            cobrar hasta que se registre la tasa.
+            {isAdmin ? (
+              <>
+                {' '}
+                <Link to="/ventas/tasas" className="font-semibold underline underline-offset-2">
+                  Registrar tasa
+                </Link>
+              </>
+            ) : null}
+          </span>
         </div>
       ) : null}
 
       {partners.isError ? (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-[12.5px] text-red-700">
-          No pudimos cargar los aliados disponibles. Recarga la página para intentar de nuevo.
+          No pudimos cargar los clientes disponibles. Recarga la página para intentar de nuevo.
         </div>
       ) : null}
 
@@ -429,9 +587,7 @@ function PointOfSalePage() {
           disabled={itemCount === 0}
           className={cn(
             'flex h-14 w-full items-center gap-3 rounded-2xl px-4 text-left transition-colors',
-            itemCount > 0
-              ? 'bg-[#BCD86C] text-[#0A0A0A]'
-              : 'bg-black/[0.05] text-black/35',
+            itemCount > 0 ? 'bg-[#BCD86C] text-[#0A0A0A]' : 'bg-black/[0.05] text-black/35',
           )}
         >
           <span
@@ -502,6 +658,14 @@ function PointOfSalePage() {
         saleId={createdSaleId}
         showEur={isAdmin}
       />
+
+      {isAdmin ? (
+        <EventFormDialog
+          open={eventDialogOpen}
+          onOpenChange={setEventDialogOpen}
+          onCreated={(created) => changeEvent(created.id)}
+        />
+      ) : null}
     </div>
   )
 }

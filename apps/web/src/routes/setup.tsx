@@ -59,10 +59,10 @@ function SetupPage() {
     return (
       <AuthShell
         headline="La configuración inicial ya está completa."
-        description="Ya existe un administrador en este backoffice. Ingresa con tus credenciales para continuar."
+        description="Ya existe un administrador en este Portal Comercial. Ingresa con tus credenciales para continuar."
         bullets={[
           'Acceso protegido',
-          'Usuarios aislados por aliado',
+          'Datos aislados por cliente',
           'Trazabilidad lista para Profit',
         ]}
       >
@@ -92,11 +92,11 @@ function SetupPage() {
   return (
     <AuthShell
       headline="Configura el primer acceso de Eco Master."
-      description="Este paso crea la cuenta administradora que podrá gestionar aliados, invitaciones y accesos. Solo se puede ejecutar una vez."
+      description="Este paso crea la cuenta administradora que podrá gestionar clientes, invitaciones y accesos. Solo se puede ejecutar una vez."
       bullets={[
         'Protegido con el token del servidor',
         'Administrador con acceso global',
-        'Los aliados se crean después desde el panel',
+        'Los clientes se crean después desde el panel',
       ]}
     >
       <div className="mb-8">
