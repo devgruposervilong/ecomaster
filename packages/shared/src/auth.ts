@@ -22,7 +22,7 @@ export const createInviteSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['partnerId'],
-        message: 'Selecciona el aliado al que pertenece el usuario.',
+        message: 'Selecciona el cliente al que pertenece el usuario.',
       })
     }
 
@@ -30,7 +30,7 @@ export const createInviteSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['partnerId'],
-        message: 'El colaborador global no debe tener un aliado asignado.',
+        message: 'El colaborador global no debe tener un cliente asignado.',
       })
     }
   })

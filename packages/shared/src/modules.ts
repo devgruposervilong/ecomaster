@@ -29,9 +29,9 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
 }
 
 export const MODULE_DESCRIPTIONS: Record<ModuleKey, string> = {
-  dashboard: 'Resumen, métricas y actividad del backoffice.',
+  dashboard: 'Resumen, métricas y actividad del Portal Comercial.',
   sales: 'Registro diario y cierres de ventas.',
-  catalog: 'Productos, precios y categorías por aliado.',
+  catalog: 'Productos, precios y categorías por cliente.',
   inventory: 'Stock actual y movimientos de inventario.',
   finance: 'Transferencias, comprobantes y deuda.',
   reports: 'Reportes operativos y financieros.',

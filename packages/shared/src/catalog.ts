@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { currencySchema, paginationSchema, type Currency } from './common'
+import {
+  currencySchema,
+  paginationSchema,
+  parseMoney,
+  type Currency,
+  type Paginated,
+} from './common'
 
 export const PRODUCT_TYPES = ['article', 'service', 'promotion'] as const
 export type ProductType = (typeof PRODUCT_TYPES)[number]
@@ -36,12 +42,9 @@ const optionalText = (max: number) => z.string().trim().max(max).optional().or(z
 export const moneyInputSchema = z
   .union([z.string(), z.number()])
   .transform((value, ctx) => {
-    if (typeof value === 'number') return value
+    const parsed = parseMoney(value)
 
-    const normalized = value.trim().replace(',', '.')
-    const parsed = Number(normalized)
-
-    if (!Number.isFinite(parsed)) {
+    if (parsed === undefined) {
       ctx.addIssue({ code: 'custom', message: 'Usa un monto válido' })
       return z.NEVER
     }
@@ -121,6 +124,30 @@ export const syncChannelPricesSchema = z.object({
   items: z.array(upsertChannelPriceSchema).max(2000),
 })
 
+/** Filtros de la lista de precios de un canal. El tope alto permite exportar. */
+export const listChannelPriceSheetQuerySchema = z.object({
+  search: z.string().trim().max(120).optional(),
+  status: channelPriceStatusSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(5000).default(20),
+})
+
+/**
+ * Una fila del Excel de precios. El precio se deja como string o número para
+ * poder reportar errores fila por fila sin rechazar todo el archivo.
+ */
+export const importChannelPriceItemSchema = z.object({
+  row: z.coerce.number().int().min(1).optional(),
+  sku: z.string().trim().max(120).default(''),
+  price: z.union([z.string(), z.number(), z.null()]).optional(),
+})
+
+export const importChannelPricesSchema = z.object({
+  items: z.array(importChannelPriceItemSchema).min(1).max(5000),
+  dryRun: z.boolean().default(true),
+  fileName: z.string().trim().max(200).optional(),
+})
+
 export const updateChannelPriceSchema = z.object({
   price: moneyInputSchema.optional(),
   status: channelPriceStatusSchema.optional(),
@@ -159,6 +186,9 @@ export type CreateChannelInput = z.infer<typeof createChannelSchema>
 export type UpdateChannelInput = z.infer<typeof updateChannelSchema>
 export type UpsertChannelPriceInput = z.infer<typeof upsertChannelPriceSchema>
 export type SyncChannelPricesInput = z.infer<typeof syncChannelPricesSchema>
+export type ListChannelPriceSheetQuery = z.infer<typeof listChannelPriceSheetQuerySchema>
+export type ImportChannelPriceItemInput = z.infer<typeof importChannelPriceItemSchema>
+export type ImportChannelPricesInput = z.infer<typeof importChannelPricesSchema>
 export type UpdateChannelPriceInput = z.infer<typeof updateChannelPriceSchema>
 export type SetChannelPriceInput = z.infer<typeof setChannelPriceSchema>
 export type SetProductChannelStatusInput = z.infer<typeof setProductChannelStatusSchema>
@@ -221,6 +251,64 @@ export type ChannelPrice = {
   position: number
   createdAt: string
   updatedAt: string
+}
+
+/** Fila de la lista de precios de un canal, con datos listos para exportar. */
+export type ChannelPriceSheetRow = {
+  itemId: string
+  productId: string
+  sku: string
+  barcode: string | null
+  name: string
+  type: ProductType
+  ivaEnabled: boolean
+  productStatus: ProductStatus
+  categories: ProductCategory[]
+  price: number
+  status: ChannelPriceStatus
+  position: number
+  available: ProductChannelStatus
+  updatedAt: string
+}
+
+export type ChannelPriceSheetSummary = {
+  total: number
+  active: number
+  inactive: number
+  lastUpdatedAt: string | null
+}
+
+export type ChannelPriceSheet = Paginated<ChannelPriceSheetRow> & {
+  summary: ChannelPriceSheetSummary
+}
+
+export const CHANNEL_PRICE_IMPORT_STATUSES = ['create', 'update', 'unchanged', 'error'] as const
+export type ChannelPriceImportStatus = (typeof CHANNEL_PRICE_IMPORT_STATUSES)[number]
+
+export type ChannelPriceImportRow = {
+  row: number | null
+  sku: string
+  productId: string | null
+  productName: string | null
+  currentPrice: number | null
+  newPrice: number | null
+  status: ChannelPriceImportStatus
+  message: string | null
+}
+
+export type ChannelPriceImportSummary = {
+  total: number
+  create: number
+  update: number
+  unchanged: number
+  errors: number
+}
+
+export type ChannelPriceImportResult = {
+  channelId: string
+  dryRun: boolean
+  summary: ChannelPriceImportSummary
+  rows: ChannelPriceImportRow[]
 }
 
 /** Precio de un producto dentro de un canal (matriz de precios). */
@@ -298,4 +386,11 @@ export const CHANNEL_PRICE_STATUS_LABELS: Record<ChannelPriceStatus, string> = {
 export const PRODUCT_CHANNEL_STATUS_LABELS: Record<ProductChannelStatus, string> = {
   active: 'Activo',
   inactive: 'Inactivo',
+}
+
+export const CHANNEL_PRICE_IMPORT_STATUS_LABELS: Record<ChannelPriceImportStatus, string> = {
+  create: 'Nuevo',
+  update: 'Actualiza',
+  unchanged: 'Sin cambios',
+  error: 'Error',
 }
