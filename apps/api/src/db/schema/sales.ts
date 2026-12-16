@@ -11,9 +11,11 @@ import {
 } from 'drizzle-orm/sqlite-core'
 import { newId } from '../../lib/ids'
 import { user } from './auth.generated'
+import { events } from './events'
 import { partners } from './partners'
 import { channels } from './channels'
 import { PRODUCT_TYPES, products } from './products'
+import { warehouses } from './warehouses'
 
 export const SALE_STATUSES = ['confirmed', 'cancelled'] as const
 export type SaleStatus = (typeof SALE_STATUSES)[number]
@@ -21,14 +23,7 @@ export type SaleStatus = (typeof SALE_STATUSES)[number]
 export const PAYMENT_STATUSES = ['unpaid', 'partial', 'paid'] as const
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number]
 
-export const PAYMENT_METHODS = [
-  'cash',
-  'transfer',
-  'pago_movil',
-  'zelle',
-  'card',
-  'other',
-] as const
+export const PAYMENT_METHODS = ['cash', 'transfer', 'pago_movil', 'zelle', 'card', 'other'] as const
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
 
 export const PAYMENT_RECORD_STATUSES = ['confirmed', 'voided'] as const
@@ -36,6 +31,9 @@ export type PaymentRecordStatus = (typeof PAYMENT_RECORD_STATUSES)[number]
 
 export const DISCOUNT_TYPES = ['none', 'amount', 'percent'] as const
 export type DiscountType = (typeof DISCOUNT_TYPES)[number]
+
+export const SALE_CUSTOMER_TYPES = ['final_consumer', 'employee'] as const
+export type SaleCustomerType = (typeof SALE_CUSTOMER_TYPES)[number]
 
 const CURRENCY_ENUM = ['USD', 'EUR', 'VES'] as const
 const money = (name: string) => numeric(name, { mode: 'number' })
@@ -64,10 +62,24 @@ export const sales = sqliteTable(
       .references(() => partners.id, { onDelete: 'restrict' }),
     partnerName: text('partner_name').notNull(),
     partnerRif: text('partner_rif'),
+    /** Comprador final de la venta: consumidor final o el empleado. */
+    customerType: text('customer_type', { enum: SALE_CUSTOMER_TYPES })
+      .notNull()
+      .default('final_consumer'),
+    customerName: text('customer_name').notNull().default('Consumidor final'),
+    /** Evento al que se imputa la venta. Se guarda el nombre como snapshot. */
+    eventId: text('event_id').references(() => events.id, { onDelete: 'set null' }),
+    eventName: text('event_name'),
     channelId: text('channel_id')
       .notNull()
       .references(() => channels.id, { onDelete: 'restrict' }),
     channelName: text('channel_name').notNull(),
+    /** Vendedor que realizó la venta. Se guarda el nombre como snapshot. */
+    sellerId: text('seller_id').references(() => user.id, { onDelete: 'set null' }),
+    sellerName: text('seller_name').notNull().default(''),
+    /** Almacén desde el que se descontó el inventario. */
+    warehouseId: text('warehouse_id').references(() => warehouses.id, { onDelete: 'restrict' }),
+    warehouseName: text('warehouse_name'),
     currency: text('currency', { enum: CURRENCY_ENUM }).notNull(),
     usdRate: numeric('usd_rate', { mode: 'number' }).notNull(),
     eurRate: numeric('eur_rate', { mode: 'number' }).notNull(),
@@ -94,9 +106,7 @@ export const sales = sqliteTable(
 
     soldAt: integer('sold_at', { mode: 'timestamp_ms' }).notNull(),
     status: text('status', { enum: SALE_STATUSES }).notNull().default('confirmed'),
-    paymentStatus: text('payment_status', { enum: PAYMENT_STATUSES })
-      .notNull()
-      .default('unpaid'),
+    paymentStatus: text('payment_status', { enum: PAYMENT_STATUSES }).notNull().default('unpaid'),
     notes: text('notes'),
 
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
@@ -112,7 +122,10 @@ export const sales = sqliteTable(
     uniqueIndex('sales_id_partner_uq').on(table.id, table.partnerId),
     index('sales_partner_sold_idx').on(table.partnerId, table.soldAt),
     index('sales_partner_status_idx').on(table.partnerId, table.status),
+    index('sales_event_idx').on(table.eventId, table.soldAt),
     index('sales_price_list_idx').on(table.channelId),
+    index('sales_seller_idx').on(table.sellerId, table.soldAt),
+    index('sales_warehouse_idx').on(table.warehouseId, table.soldAt),
     check(
       'sales_total_usd_identity',
       sql`round(${table.totalUsd}, 2) = round(${table.subtotalUsd} - ${table.discountUsd} + ${table.ivaUsd}, 2)`,

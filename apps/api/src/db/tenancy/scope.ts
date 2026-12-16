@@ -13,7 +13,7 @@
 export type TenantScope =
   | { kind: 'admin' }
   | { kind: 'partner'; partnerId: string }
-  | { kind: 'system'; reason: 'setup' | 'invite-accept' | 'wink-webhook' }
+  | { kind: 'system'; reason: 'setup' | 'invite-accept' | 'wink-webhook' | 'employee-portal' }
   | { kind: 'deny' }
 
 export type TenantScopeKind = TenantScope['kind']

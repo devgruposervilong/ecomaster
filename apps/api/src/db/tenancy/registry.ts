@@ -3,6 +3,9 @@ import type { SQL } from 'drizzle-orm'
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { account, session, user, verification } from '../schema/auth.generated'
 import { auditLogs } from '../schema/audit'
+import { clientTypes } from '../schema/client-types'
+import { employeeAccessSessions } from '../schema/employee-access'
+import { events } from '../schema/events'
 import { exchangeRates } from '../schema/exchange-rates'
 import { healthchecks } from '../schema/health'
 import { invites } from '../schema/invites'
@@ -12,6 +15,8 @@ import { channels, channelPrices, priceHistory } from '../schema/channels'
 import { productChannels } from '../schema/product-channels'
 import { productComponents } from '../schema/product-components'
 import { products } from '../schema/products'
+import { inventoryMovements, inventoryStock } from '../schema/inventory'
+import { warehouses } from '../schema/warehouses'
 import { saleItems, salePayments, sales } from '../schema/sales'
 import { winkWebhookEvents } from '../schema/wink-events'
 import { TenancyError, type TenantScope, type TenantScopeKind } from './scope'
@@ -66,8 +71,31 @@ const TABLE_POLICIES: Record<string, TablePolicy> = {
   [getTableName(user)]: {
     kind: 'tenant',
     columnKey: 'partnerId',
-    access: { admin: ALL, system: ['select', 'update', 'delete'] },
-    insertPartner: { admin: 'optional', system: 'optional' },
+    access: { admin: ALL, system: ['select', 'insert', 'update', 'delete'] },
+    insertPartner: { admin: 'optional', system: 'require' },
+    requireWhereOnWrite: true,
+  },
+
+  // Catálogo de tipos de cliente. Es global y de solo lectura para los
+  // clientes; el administrador lo mantiene.
+  [getTableName(clientTypes)]: {
+    kind: 'global',
+    access: { partner: ['select'], admin: ALL, system: ['select'] },
+    requireWhereOnWrite: true,
+  },
+
+  // Eventos: etiquetas globales de ventas. Los clientes solo leen.
+  [getTableName(events)]: {
+    kind: 'global',
+    access: { partner: ['select'], admin: ALL, system: ['select'] },
+    requireWhereOnWrite: true,
+  },
+
+  // Sesiones del portal de empleados. Se crean/eliminan desde el flujo
+  // público y se validan antes de aplicar el scope de tenancy.
+  [getTableName(employeeAccessSessions)]: {
+    kind: 'global',
+    access: { system: ['select', 'insert', 'delete'], admin: ['select'] },
     requireWhereOnWrite: true,
   },
 
@@ -131,6 +159,26 @@ const TABLE_POLICIES: Record<string, TablePolicy> = {
   [getTableName(productCategories)]: {
     kind: 'global',
     access: { partner: ['select'], admin: ALL, system: ['select'] },
+    requireWhereOnWrite: true,
+  },
+
+  // Inventario global por almacén. Los aliados consultan el stock disponible;
+  // solo el equipo interno (scope admin) registra entradas, salidas y ajustes.
+  [getTableName(warehouses)]: {
+    kind: 'global',
+    access: { partner: ['select'], admin: ALL, system: ['select'] },
+    requireWhereOnWrite: true,
+  },
+  [getTableName(inventoryStock)]: {
+    kind: 'global',
+    // El aliado actualiza el saldo al registrar sus ventas; las rutas de
+    // inventario reservan las escrituras manuales al equipo interno.
+    access: { partner: ['select', 'insert', 'update'], admin: ALL, system: ['select'] },
+    requireWhereOnWrite: true,
+  },
+  [getTableName(inventoryMovements)]: {
+    kind: 'global',
+    access: { partner: ['select', 'insert', 'update'], admin: ALL, system: ['select'] },
     requireWhereOnWrite: true,
   },
 
