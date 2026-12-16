@@ -1,6 +1,6 @@
-# Eco Master Backoffice
+# Eco Master Portal Comercial
 
-Backoffice de aliados comerciales de Eco Master. Monorepo full-stack con
+Portal comercial de clientes de Eco Master. Monorepo full-stack con
 Turborepo, PWA en React y API en Cloudflare Workers con D1, servidos desde un
 mismo Worker.
 
@@ -12,29 +12,36 @@ La primera fase implementa:
 - Setup inicial protegido por `SETUP_TOKEN`.
 - Invitaciones de un solo uso compartibles por WhatsApp.
 - Roles `admin`, `partner_admin`, `collaborator` y `partner_collaborator`.
-- Aislamiento de datos por aliado.
-- Dashboard, usuarios, aliados y ajustes.
-- Catálogo por aliado con productos, precios, categorías, códigos Profit e
-  historial de cambios de precio.
+- Aislamiento de datos por cliente.
+- Dashboard, usuarios, clientes y ajustes.
+- Catálogo global con productos, precios por canal, categorías e historial de
+  cambios de precio.
+- Inventario por almacén: stock, kardex, entradas, salidas, ajustes y
+  transferencias. Las salidas no permiten stock negativo.
+- Ventas con vendedor, almacén y fecha; el cobro descuenta el inventario,
+  incluye los componentes de promociones y bloquea la venta si falta stock. La
+  anulación revierte los movimientos.
+- Reportes de ventas por artículo, por cabecera y combinado, además del
+  movimiento de ventas por producto.
 - Permisos por módulo para los roles colaboradores, configurables por usuario
   desde Usuarios.
 - IDs CUID2 (`@paralleldrive/cuid2`) para los registros nuevos.
 - PWA instalable, sin caché de respuestas `/api/*`.
 
-Ventas, inventario, finanzas, reportes y tienda online aparecen como módulos
-"En construcción" hasta la siguiente fase. El catálogo lo administra el rol
-global `admin`; los demás roles tienen acceso de solo lectura al catálogo que
-les corresponde. `admin` y `partner_admin` tienen acceso total a los módulos;
-los colaboradores solo a los módulos habilitados por el administrador.
+Finanzas, reportes generales y tienda online aparecen como módulos "En
+construcción" hasta la siguiente fase. El catálogo lo administra el rol global
+`admin`; los demás roles tienen acceso de solo lectura al catálogo que les
+corresponde. `admin` y `partner_admin` tienen acceso total a los módulos; los
+colaboradores solo a los módulos habilitados por el administrador.
 
 ### Roles y módulos
 
 | Rol                   | Alcance              | Acceso                                                       |
 | --------------------- | -------------------- | ------------------------------------------------------------ |
-| `admin`               | Global               | Todos los módulos; gestiona aliados, usuarios e invitaciones |
-| `partner_admin`       | Su aliado            | Todos los módulos de su aliado                               |
-| `collaborator`        | Global               | Solo los módulos asignados a su usuario                      |
-| `partner_collaborator` | Su aliado            | Solo los módulos asignados a su usuario                      |
+| `admin`               | Global               | Todos los módulos; gestiona clientes, usuarios e invitaciones |
+| `partner_admin`       | Su cliente           | Todos los módulos de su cliente                               |
+| `collaborator`        | Global               | Solo los módulos asignados a su usuario                       |
+| `partner_collaborator` | Su cliente           | Solo los módulos asignados a su usuario                       |
 
 Los módulos configurables son `dashboard`, `sales`, `catalog`, `inventory`,
 `finance`, `reports` y `store`. `Ajustes` está disponible para cualquier usuario
@@ -210,6 +217,32 @@ Un payload firmado pero sin `event` o `data.id` se guarda con `status =
 'invalid'`; un JSON inválido se rechaza con `400` y una firma inválida o vencida
 con `401`.
 
+## Inventario y ventas
+
+El inventario es por almacén (`wh-principal`, **PRINCIPAL**, se siembra como
+predeterminado). Cada entrada, salida, ajuste, transferencia y venta deja un
+registro en `inventory_movements` con el saldo resultante por producto y
+almacén. En los almacenes normales las salidas se rechazan si dejarían stock
+negativo. **PRINCIPAL** tiene activada la opción *Permitir ventas sin stock*: deja
+pasar la mercancía asumiendo inventario físico y el kardex puede quedar negativo
+hasta que se registre la entrada correspondiente. La opción se puede activar o
+desactivar por almacén desde su formulario.
+
+Cada cliente tiene un almacén por defecto (PRINCIPAL al crearlo) que se elige en
+su ficha y se propone automáticamente al vender. Al cobrar una venta se guarda el
+vendedor (por defecto el usuario que registra; el administrador puede asignar
+otro) y el almacén. El stock se descuenta de los artículos vendidos y de los
+componentes de cada promoción, no del SKU de la promoción. Si falta stock en un
+almacén normal, la API responde `409 INSUFFICIENT_STOCK` y no crea nada. Al anular
+la venta se revierten exactamente esos movimientos.
+
+En **Reportes de ventas** están las vistas por artículo, por cabecera,
+combinada y el movimiento de ventas por producto, con filtros de fecha, cliente,
+vendedor y almacén. En **Inventario** se administran stock, kardex y almacenes
+(los almacenes solo los gestiona `admin`). Las entradas, salidas, transferencias y
+componentes de promociones se eligen con una grilla de productos buscable, similar
+al POS, en lugar de listas desplegables.
+
 ## Comandos
 
 ```bash
@@ -246,6 +279,10 @@ Endpoints principales:
 - `GET|POST /api/invites/:token[/accept]`
 - `POST /api/webhooks/wink` (webhook HMAC de Wink)
 - `GET|POST|PATCH /api/admin/partners`, `/api/admin/users`, `/api/admin/invites`
+- `GET /api/inventory/stock`, `POST /api/inventory/entries|exits|adjustments|transfers`
+- `GET|POST|PATCH|DELETE /api/inventory/warehouses`, `GET /api/inventory/movements`
+- `GET|POST /api/sales`, `POST /api/sales/:id/cancel`, `GET /api/sales/:id`
+- `GET /api/sales/reports/items|sales|combined|products`
 
 El alta pública de Better Auth (`/api/auth/sign-up/*`) está bloqueada: las
 cuentas solo se crean por setup o por invitación.
@@ -253,7 +290,7 @@ cuentas solo se crean por setup o por invitación.
 ### Web (`apps/web`)
 
 - Vite en `http://localhost:5173` con proxy de `/api` → `http://localhost:8787`
-- PWA con manifest `Eco Master Backoffice`, service worker Workbox y actualización
+- PWA con manifest `Eco Master Portal Comercial`, service worker Workbox y actualización
   automática.
 - No se cachean respuestas de `/api/*`: el cache del service worker es compartido
   por el origen y no debe guardar datos autenticados de un aliado.
@@ -281,8 +318,8 @@ siempre revalida.
 
 ## Flujo de invitación
 
-1. Un administrador entra en `/admin/usuarios` o `/admin/aliados`.
-2. Genera una invitación para un correo y un aliado.
+1. Un administrador entra en `/admin/usuarios` o `/admin/clientes`.
+2. Genera una invitación para un correo y un cliente.
 3. La API devuelve un enlace con un token de un solo uso (se guarda hasheado en
    D1, vence a los 7 días y puede revocarse).
 4. El administrador comparte el enlace por WhatsApp.
