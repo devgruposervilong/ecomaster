@@ -103,7 +103,9 @@ Desarrollo local (`apps/api/.dev.vars`, no se commitea):
 `BETTER_AUTH_URL` en desarrollo, de modo que Vite sirve el frontend y hace proxy
 de `/api` al Worker local.
 
-Para producción, `pnpm --filter @ecomaster/api run deploy` ejecuta
+Para producción, el Worker se despliega automáticamente con GitHub Actions al
+hacer push a `main` (ver [CI/CD](#cicd-github-actions)). El despliegue manual
+sigue disponible con `pnpm --filter @ecomaster/api run deploy`, que ejecuta
 `apps/api/scripts/deploy.mts`. Ese script publica el Worker en el subdominio
 gratuito de Cloudflare y configura automáticamente la URL pública:
 
@@ -130,6 +132,34 @@ APP_URL=https://backoffice.ecomaster.com pnpm --filter @ecomaster/api run deploy
 
 Los secretos de producción deben cargarse desde el panel del Worker
 (**Settings → Variables and Secrets**) o con `cf workers secrets update`.
+
+### CI/CD (GitHub Actions)
+
+El workflow `.github/workflows/deploy.yml` se ejecuta en cada pull request y en
+cada push a `main`:
+
+- En pull requests: instala dependencias, corre `pnpm check`, compila con
+  `APP_ENV=production` y valida el deploy con `--dry-run` (sin credenciales).
+- En push a `main` o ejecución manual (**Actions → Deploy → Run workflow**):
+  hace lo mismo y luego despliega el build ya validado con `cf deploy --prebuilt`.
+
+Configura una sola vez los secrets del repositorio en **Settings → Secrets and
+variables → Actions**:
+
+- `CLOUDFLARE_API_TOKEN`: token de API con permisos `Workers Scripts: Edit` y
+  `D1: Edit` (este último para las migraciones).
+- `CLOUDFLARE_ACCOUNT_ID`: ID de la cuenta de Cloudflare.
+
+El mismo token lo usa `.github/workflows/db-migrate.yml`, un workflow manual
+(**Actions → Apply D1 Migrations → Run workflow**) que aplica las migraciones
+pendientes a la D1 remota con `pnpm --filter @ecomaster/api db:remote`. Las
+migraciones no se aplican automáticamente en cada push para evitar cambios de
+esquema accidentales; ejecútalo antes o después del deploy según la migración
+sea compatible con la versión anterior.
+
+Los secretos del Worker (`BETTER_AUTH_SECRET`, `SETUP_TOKEN`,
+`WINK_WEBHOOK_SECRET`) se siguen gestionando en el panel de Cloudflare y se
+conservan al publicar una versión nueva.
 
 ### Webhook de Wink
 

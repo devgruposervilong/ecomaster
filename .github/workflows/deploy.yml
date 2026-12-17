@@ -1,0 +1,53 @@
+name: Deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CF_SEND_TELEMETRY: 'false'
+      APP_ENV: production
+      APP_URL: https://ecomaster.devgruposervilong.workers.dev
+      BETTER_AUTH_URL: https://ecomaster.devgruposervilong.workers.dev
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check (types, tests, tenancy)
+        run: pnpm check
+
+      - name: Build
+        run: pnpm build
+
+      - name: Validate deploy (dry run)
+        if: github.event_name == 'pull_request'
+        run: pnpm --filter @ecomaster/api run deploy -- --prebuilt --dry-run
+
+      - name: Deploy to Cloudflare
+        if: github.event_name != 'pull_request'
+        run: pnpm --filter @ecomaster/api run deploy -- --prebuilt --message "Deploy $GITHUB_SHA" --tag "gh-$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
