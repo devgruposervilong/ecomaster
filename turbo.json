@@ -6,7 +6,9 @@
       "outputs": [".cloudflare/**", "dist/**"]
     },
     "@ecomaster/api#build": {
-      "dependsOn": ["@ecomaster/web#build"]
+      "dependsOn": ["@ecomaster/web#build"],
+      "env": ["APP_ENV", "APP_URL", "BETTER_AUTH_URL"],
+      "outputs": [".cloudflare/**"]
     },
     "dev": {
       "cache": false,
