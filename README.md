@@ -141,7 +141,9 @@ cada push a `main`:
 - En pull requests: instala dependencias, corre `pnpm check`, compila con
   `APP_ENV=production` y valida el deploy con `--dry-run` (sin credenciales).
 - En push a `main` o ejecución manual (**Actions → Deploy → Run workflow**):
-  hace lo mismo y luego despliega el build ya validado con `cf deploy --prebuilt`.
+  hace lo mismo, aplica las migraciones pendientes de D1 con `db:remote` y luego
+  despliega el build ya validado con `cf deploy --prebuilt`. Si una migración
+  falla, el deploy no se ejecuta.
 
 Configura una sola vez los secrets del repositorio en **Settings → Secrets and
 variables → Actions**:
@@ -151,11 +153,11 @@ variables → Actions**:
 - `CLOUDFLARE_ACCOUNT_ID`: ID de la cuenta de Cloudflare.
 
 El mismo token lo usa `.github/workflows/db-migrate.yml`, un workflow manual
-(**Actions → Apply D1 Migrations → Run workflow**) que aplica las migraciones
-pendientes a la D1 remota con `pnpm --filter @ecomaster/api db:remote`. Las
-migraciones no se aplican automáticamente en cada push para evitar cambios de
-esquema accidentales; ejecútalo antes o después del deploy según la migración
-sea compatible con la versión anterior.
+(**Actions → Apply D1 Migrations → Run workflow**) para aplicar migraciones sin
+desplegar. El deploy a `main` también ejecuta `db:remote` antes de publicar:
+`cf d1 migrations apply` solo aplica las migraciones pendientes y, si no hay
+ninguna, no modifica la base de datos. Evita migraciones destructivas que
+rompan la versión anterior si el deploy fallara después de migrar.
 
 Los secretos del Worker (`BETTER_AUTH_SECRET`, `SETUP_TOKEN`,
 `WINK_WEBHOOK_SECRET`) se siguen gestionando en el panel de Cloudflare y se
