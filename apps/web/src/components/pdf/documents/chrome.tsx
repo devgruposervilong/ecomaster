@@ -10,6 +10,9 @@ import { formatDateTime } from '@/lib/format'
 /** A4 horizontal en puntos (297 × 210 mm). */
 export const PDF_PAGE_SIZE = { width: 841.89, height: 595.28 } as const
 
+/** A4 vertical en puntos (210 × 297 mm). */
+export const PDF_PORTRAIT_PAGE_SIZE = { width: 595.28, height: 841.89 } as const
+
 /** Márgenes de las páginas de contenido. El encabezado y pie fijos viven dentro. */
 export const PDF_CONTENT_MARGIN = { top: 30, right: 34, bottom: 26, left: 34 } as const
 

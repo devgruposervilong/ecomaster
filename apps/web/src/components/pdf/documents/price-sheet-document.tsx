@@ -1,8 +1,12 @@
 import type { Channel, ChannelPriceSheetRow } from '@ecomaster/shared'
 import { Cell, Document, Page, Row, Table } from '@formepdf/react'
 
-import { BrandFooter, BrandHeader, PDF_CONTENT_MARGIN, PDF_PAGE_SIZE } from '@/components/pdf/documents/chrome'
-import { categoriesLabel } from '@/components/pdf/documents/helpers'
+import {
+  BrandFooter,
+  BrandHeader,
+  PDF_CONTENT_MARGIN,
+  PDF_PORTRAIT_PAGE_SIZE,
+} from '@/components/pdf/documents/chrome'
 import { PdfcnThemeProvider } from '@/components/pdf/theme-provider'
 import { formatAmount, formatDate } from '@/lib/format'
 import { StyleSheet, Text as PDFText } from '@/lib/pdf-primitives'
@@ -61,13 +65,12 @@ const styles = StyleSheet.create({
 })
 
 const COLUMNS = [
-  { width: { fraction: 0.53 } },
-  { width: { fraction: 0.13 } },
-  { width: { fraction: 0.21 } },
-  { width: { fraction: 0.13 } },
+  { width: { fraction: 0.64 } },
+  { width: { fraction: 0.16 } },
+  { width: { fraction: 0.2 } },
 ]
 
-const HEADERS = ['Producto', 'SKU', 'Categoría', 'Precio']
+const HEADERS = ['Producto', 'SKU', 'Precio']
 
 function cellStyle(columnIndex: number): Style {
   const base = styles.headerCell
@@ -109,9 +112,6 @@ function PriceSheetTable({ rows, currency }: PriceSheetTableProps) {
             <PDFText style={styles.bodyText}>{row.sku}</PDFText>
           </Cell>
           <Cell style={bodyCellStyle(2)}>
-            <PDFText style={styles.bodyText}>{categoriesLabel(row)}</PDFText>
-          </Cell>
-          <Cell style={bodyCellStyle(3)}>
             <PDFText style={styles.priceText}>{formatAmount(row.price, currency)}</PDFText>
           </Cell>
         </Row>
@@ -128,7 +128,7 @@ export interface PriceSheetDocumentProps {
 }
 
 /**
- * Lista de precios de un canal en A4 horizontal.
+ * Lista de precios de un canal en A4 vertical.
  *
  * Conserva la estructura del documento anterior: encabezado fijo con logo y
  * datos del canal, tabla con encabezado verde repetido en cada página, y pie
@@ -148,7 +148,7 @@ export function PriceSheetDocument({
         creator="Eco Master"
         lang="es-VE"
       >
-        <Page size={PDF_PAGE_SIZE} margin={PDF_CONTENT_MARGIN}>
+        <Page size={PDF_PORTRAIT_PAGE_SIZE} margin={PDF_CONTENT_MARGIN}>
           <BrandHeader
             logo={logo}
             title="Lista de precios"

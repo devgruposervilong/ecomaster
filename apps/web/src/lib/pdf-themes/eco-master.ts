@@ -6,7 +6,7 @@ import { defaultPrimitives } from './primitives'
  *
  * Mantiene el verde corporativo (#BCD86C) como color primario sobre una base
  * neutra, con tipografía Helvetica para conservar la lectura de los documentos
- * comerciales y márgenes amplios para las páginas A4 horizontales.
+ * comerciales y márgenes amplios para las páginas A4 verticales.
  */
 export const ecoMasterTheme: PdfcnTheme = {
   colors: {
@@ -25,7 +25,7 @@ export const ecoMasterTheme: PdfcnTheme = {
   },
   name: 'eco-master',
   page: {
-    orientation: 'landscape',
+    orientation: 'portrait',
     size: 'A4',
   },
   primitives: defaultPrimitives,
