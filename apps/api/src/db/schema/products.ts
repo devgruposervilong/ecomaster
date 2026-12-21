@@ -15,6 +15,9 @@ export type ProductType = (typeof PRODUCT_TYPES)[number]
 export const PRODUCT_STATUSES = ['active', 'inactive'] as const
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number]
 
+export const PRODUCT_UNITS = ['UND', 'CAJ'] as const
+export type ProductUnit = (typeof PRODUCT_UNITS)[number]
+
 const timestamps = {
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
@@ -40,6 +43,7 @@ export const products = sqliteTable(
     barcode: text('barcode'),
     name: text('name').notNull(),
     type: text('type', { enum: PRODUCT_TYPES }).notNull().default('article'),
+    unit: text('unit', { enum: PRODUCT_UNITS }).notNull().default('UND'),
     ivaEnabled: integer('iva_enabled', { mode: 'boolean' }).notNull().default(false),
     status: text('status', { enum: PRODUCT_STATUSES }).notNull().default('active'),
     trackInventory: integer('track_inventory', { mode: 'boolean' }).notNull().default(true),

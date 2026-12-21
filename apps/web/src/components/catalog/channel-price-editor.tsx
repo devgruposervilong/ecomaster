@@ -69,6 +69,7 @@ function ChannelPriceRow({
 
   async function invalidate() {
     await queryClient.invalidateQueries({ queryKey: ['products'] })
+    await queryClient.invalidateQueries({ queryKey: ['product', product.id] })
     await queryClient.invalidateQueries({ queryKey: ['channel-prices', entry.channelId] })
     await queryClient.invalidateQueries({ queryKey: ['channels'] })
     await queryClient.invalidateQueries({ queryKey: ['product-history'] })

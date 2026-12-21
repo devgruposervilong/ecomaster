@@ -4,9 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   BarChart3,
   Boxes,
-  CalendarRange,
   Contact,
-  Globe2,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -14,7 +12,6 @@ import {
   Settings,
   ShoppingCart,
   Users,
-  Wallet,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { BrandMark } from '@/components/brand-mark'
@@ -39,28 +36,18 @@ const operationNav: NavItem[] = [
   { to: '/', label: 'Inicio', icon: LayoutDashboard, module: 'dashboard' },
   { to: '/ventas', label: 'Ventas', icon: ShoppingCart, module: 'sales' },
   {
-    to: '/ventas/tasas',
-    label: 'Tasas BCV',
-    icon: CalendarRange,
-    adminOnly: true,
-    module: 'sales',
-  },
-  {
     to: '/ventas/reportes',
-    label: 'Reportes de ventas',
+    label: 'Reporte',
     icon: BarChart3,
     module: 'sales',
   },
   { to: '/catalogo', label: 'Catálogo', icon: Package, module: 'catalog' },
   { to: '/inventario', label: 'Inventario', icon: Boxes, module: 'inventory' },
-  { to: '/finanzas', label: 'Finanzas', icon: Wallet, soon: true, module: 'finance' },
-  { to: '/reportes', label: 'Reportes', icon: BarChart3, soon: true, module: 'reports' },
 ]
 
 const adminNav: NavItem[] = [
   { to: '/admin/clientes', label: 'Clientes', icon: Contact, adminOnly: true },
   { to: '/admin/usuarios', label: 'Usuarios', icon: Users, adminOnly: true },
-  { to: '/tienda', label: 'Tienda online', icon: Globe2, soon: true, module: 'store' },
   { to: '/ajustes', label: 'Ajustes', icon: Settings },
 ]
 

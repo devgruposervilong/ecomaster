@@ -3,6 +3,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
   BarChart3,
+  CalendarRange,
   ChevronDown,
   ChevronRight,
   Eye,
@@ -193,10 +194,18 @@ function SalesReportsPage() {
     <div className="space-y-5">
       <PageHeader
         eyebrow="Operación"
-        title="Reportes de ventas"
+        title="Reporte"
         description="Consulta las ventas por cabecera, por artículo o juntas, y revisa el movimiento de cada producto."
         actions={
           <>
+            {me.data?.user.role === 'admin' ? (
+              <Button asChild variant="outline" className="rounded-xl border-black/15">
+                <Link to="/ventas/tasas">
+                  <CalendarRange className="size-4" />
+                  Tasas BCV
+                </Link>
+              </Button>
+            ) : null}
             <Button asChild variant="outline" className="rounded-xl border-black/15">
               <Link to="/ventas/historial">
                 <ReceiptText className="size-4" />

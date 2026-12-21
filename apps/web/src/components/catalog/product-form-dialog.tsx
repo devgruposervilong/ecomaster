@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Boxes, Loader2, Package, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Product, ProductType } from '@ecomaster/shared'
-import { PRODUCT_TYPE_LABELS, PRODUCT_TYPES } from '@ecomaster/shared'
+import type { Product, ProductType, ProductUnit } from '@ecomaster/shared'
+import { PRODUCT_TYPE_LABELS, PRODUCT_TYPES, PRODUCT_UNIT_LABELS, PRODUCT_UNITS } from '@ecomaster/shared'
 import { ProductComponentsEditor } from '@/components/catalog/product-components-editor'
 import { Button } from '@/components/ui/button'
 import {
@@ -44,6 +44,7 @@ export function ProductFormDialog({
   const [barcode, setBarcode] = useState('')
   const [name, setName] = useState('')
   const [type, setType] = useState<ProductType>('article')
+  const [unit, setUnit] = useState<ProductUnit>('UND')
   const [ivaEnabled, setIvaEnabled] = useState(false)
   const [status, setStatus] = useState<'active' | 'inactive'>('active')
   const [trackInventory, setTrackInventory] = useState(true)
@@ -64,6 +65,7 @@ export function ProductFormDialog({
     setBarcode(product?.barcode ?? '')
     setName(product?.name ?? '')
     setType(product?.type ?? 'article')
+    setUnit(product?.unit ?? 'UND')
     setIvaEnabled(product?.ivaEnabled ?? false)
     setStatus(product?.status ?? 'active')
     setTrackInventory(product?.trackInventory ?? true)
@@ -89,6 +91,7 @@ export function ProductFormDialog({
         barcode: barcode.trim(),
         name: name.trim(),
         type,
+        unit,
         ivaEnabled,
         status,
         trackInventory,
@@ -213,7 +216,7 @@ export function ProductFormDialog({
             />
           </div>
 
-          <div className="grid gap-3 min-[520px]:grid-cols-2">
+          <div className="grid gap-3 min-[560px]:grid-cols-3">
             <div className="space-y-2">
               <Label>Tipo</Label>
               <Select value={type} onValueChange={(value) => setType(value as ProductType)}>
@@ -224,6 +227,21 @@ export function ProductFormDialog({
                   {PRODUCT_TYPES.map((value) => (
                     <SelectItem key={value} value={value}>
                       {PRODUCT_TYPE_LABELS[value]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Unidad de medida</Label>
+              <Select value={unit} onValueChange={(value) => setUnit(value as ProductUnit)}>
+                <SelectTrigger className="h-10 w-full rounded-xl border-black/15">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRODUCT_UNITS.map((value) => (
+                    <SelectItem key={value} value={value}>
+                      {value} · {PRODUCT_UNIT_LABELS[value]}
                     </SelectItem>
                   ))}
                 </SelectContent>

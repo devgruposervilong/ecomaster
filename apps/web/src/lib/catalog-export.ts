@@ -1,3 +1,4 @@
+import type { Workbook } from 'exceljs'
 import type { Channel, ChannelPriceSheetRow, Product } from '@ecomaster/shared'
 import { PRODUCT_STATUS_LABELS, PRODUCT_TYPE_LABELS } from '@ecomaster/shared'
 import formeWasmUrl from '@formepdf/core/pkg-web/forme_bg.wasm?url'
@@ -76,6 +77,110 @@ function sortCatalogProducts(products: Product[]) {
           left.name.localeCompare(right.name, 'es') || left.sku.localeCompare(right.sku, 'es'),
       ),
     )
+}
+
+function addCatalogWorksheet(
+  workbook: Workbook,
+  {
+    products,
+    title,
+    hint,
+    generatedAt,
+  }: {
+    products: Product[]
+    title: string
+    hint: string
+    generatedAt: Date
+  },
+) {
+  const catalog = workbook.addWorksheet('Catálogo', {
+    views: [{ state: 'frozen', ySplit: 4 }],
+  })
+
+  catalog.columns = [
+    { key: 'categories', width: 32 },
+    { key: 'sku', width: 18 },
+    { key: 'name', width: 48 },
+    { key: 'barcode', width: 22 },
+    { key: 'unit', width: 16 },
+    { key: 'type', width: 14 },
+    { key: 'iva', width: 10 },
+    { key: 'status', width: 12 },
+    { key: 'trackInventory', width: 20 },
+  ]
+
+  catalog.mergeCells('A1:I1')
+  const catalogTitle = catalog.getCell('A1')
+  catalogTitle.value = title
+  catalogTitle.font = { name: 'Calibri', size: 16, bold: true, color: { argb: 'FF0A0A0A' } }
+  catalogTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBCD86C' } }
+  catalogTitle.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }
+  catalog.getRow(1).height = 30
+
+  catalog.mergeCells('A2:I2')
+  const catalogSubtitle = catalog.getCell('A2')
+  catalogSubtitle.value = `${products.length} producto(s) · ${formatDateTime(generatedAt)}`
+  catalogSubtitle.font = { name: 'Calibri', size: 10, color: { argb: 'FF666666' } }
+  catalogSubtitle.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }
+
+  catalog.mergeCells('A3:I3')
+  const catalogHint = catalog.getCell('A3')
+  catalogHint.value = hint
+  catalogHint.font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF777777' } }
+  catalogHint.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }
+
+  const catalogHeaders = [
+    'Categorías',
+    'SKU',
+    'Producto',
+    'Código de barras',
+    'Unidad de medida',
+    'Tipo',
+    'IVA',
+    'Estado',
+    'Controla inventario',
+  ]
+  const catalogHeaderRow = catalog.getRow(4)
+  catalogHeaderRow.values = catalogHeaders
+  catalogHeaderRow.height = 22
+  catalogHeaderRow.eachCell((cell) => {
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0A0A0A' } }
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBCD86C' } }
+    cell.alignment = { vertical: 'middle', horizontal: 'left' }
+    cell.border = { bottom: { style: 'thin', color: { argb: 'FF0A0A0A' } } }
+  })
+
+  const catalogRows = sortCatalogProducts(products)
+
+  catalogRows.forEach((product, index) => {
+    const excelRow = catalog.getRow(index + 5)
+    excelRow.values = [
+      productCategoriesLabel(product),
+      product.sku,
+      product.name,
+      product.barcode ?? '',
+      product.unit,
+      PRODUCT_TYPE_LABELS[product.type],
+      ivaLabel(product.ivaEnabled),
+      PRODUCT_STATUS_LABELS[product.status],
+      product.trackInventory ? 'Sí' : 'No',
+    ]
+    excelRow.height = 18
+
+    excelRow.eachCell((cell) => {
+      cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF222222' } }
+      cell.alignment = { vertical: 'middle', horizontal: 'left' }
+      cell.border = { bottom: { style: 'hair', color: { argb: 'FFE5E5E5' } } }
+      if (index % 2 === 1) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF7F9F1' } }
+      }
+    })
+  })
+
+  catalog.autoFilter = {
+    from: { row: 4, column: 1 },
+    to: { row: 4 + Math.max(catalogRows.length, 1), column: 9 },
+  }
 }
 
 async function loadLogo() {
@@ -224,92 +329,12 @@ export async function exportPriceSheetExcel({
     }
   }
 
-  const catalog = workbook.addWorksheet('Catálogo', {
-    views: [{ state: 'frozen', ySplit: 4 }],
+  addCatalogWorksheet(workbook, {
+    products: catalogProducts,
+    title: `Catálogo de productos · ${channel.name}`,
+    hint: 'Productos del catálogo ordenados por categoría y nombre. Los precios de este canal están en la hoja Precios.',
+    generatedAt,
   })
-
-  catalog.columns = [
-    { key: 'categories', width: 32 },
-    { key: 'sku', width: 18 },
-    { key: 'name', width: 48 },
-    { key: 'barcode', width: 22 },
-    { key: 'type', width: 14 },
-    { key: 'iva', width: 10 },
-    { key: 'status', width: 12 },
-    { key: 'trackInventory', width: 20 },
-  ]
-
-  catalog.mergeCells('A1:H1')
-  const catalogTitle = catalog.getCell('A1')
-  catalogTitle.value = `Catálogo de productos · ${channel.name}`
-  catalogTitle.font = { name: 'Calibri', size: 16, bold: true, color: { argb: 'FF0A0A0A' } }
-  catalogTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBCD86C' } }
-  catalogTitle.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }
-  catalog.getRow(1).height = 30
-
-  catalog.mergeCells('A2:H2')
-  const catalogSubtitle = catalog.getCell('A2')
-  catalogSubtitle.value = `${catalogProducts.length} producto(s) · ${formatDateTime(generatedAt)}`
-  catalogSubtitle.font = { name: 'Calibri', size: 10, color: { argb: 'FF666666' } }
-  catalogSubtitle.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }
-
-  catalog.mergeCells('A3:H3')
-  const catalogHint = catalog.getCell('A3')
-  catalogHint.value =
-    'Productos del catálogo ordenados por categoría y nombre. Los precios de este canal están en la hoja Precios.'
-  catalogHint.font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF777777' } }
-  catalogHint.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }
-
-  const catalogHeaders = [
-    'Categorías',
-    'SKU',
-    'Producto',
-    'Código de barras',
-    'Tipo',
-    'IVA',
-    'Estado',
-    'Controla inventario',
-  ]
-  const catalogHeaderRow = catalog.getRow(4)
-  catalogHeaderRow.values = catalogHeaders
-  catalogHeaderRow.height = 22
-  catalogHeaderRow.eachCell((cell) => {
-    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0A0A0A' } }
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBCD86C' } }
-    cell.alignment = { vertical: 'middle', horizontal: 'left' }
-    cell.border = { bottom: { style: 'thin', color: { argb: 'FF0A0A0A' } } }
-  })
-
-  const catalogRows = sortCatalogProducts(catalogProducts)
-
-  catalogRows.forEach((product, index) => {
-    const excelRow = catalog.getRow(index + 5)
-    excelRow.values = [
-      productCategoriesLabel(product),
-      product.sku,
-      product.name,
-      product.barcode ?? '',
-      PRODUCT_TYPE_LABELS[product.type],
-      ivaLabel(product.ivaEnabled),
-      PRODUCT_STATUS_LABELS[product.status],
-      product.trackInventory ? 'Sí' : 'No',
-    ]
-    excelRow.height = 18
-
-    excelRow.eachCell((cell) => {
-      cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF222222' } }
-      cell.alignment = { vertical: 'middle', horizontal: 'left' }
-      cell.border = { bottom: { style: 'hair', color: { argb: 'FFE5E5E5' } } }
-      if (index % 2 === 1) {
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF7F9F1' } }
-      }
-    })
-  })
-
-  catalog.autoFilter = {
-    from: { row: 4, column: 1 },
-    to: { row: 4 + Math.max(catalogRows.length, 1), column: 8 },
-  }
 
   const buffer = await workbook.xlsx.writeBuffer()
   const blob = new Blob([buffer as unknown as BlobPart], {
@@ -317,6 +342,35 @@ export async function exportPriceSheetExcel({
   })
 
   downloadBlob(blob, `lista-precios-${slugify(channel.name)}-${fileStamp(generatedAt)}.xlsx`)
+}
+
+export async function exportCatalogExcel({
+  products,
+  generatedAt = new Date(),
+}: {
+  products: Product[]
+  generatedAt?: Date
+}) {
+  if (products.length === 0) throw new Error('No hay productos para exportar.')
+
+  const ExcelJS = (await import('exceljs')).default
+  const workbook = new ExcelJS.Workbook()
+  workbook.creator = 'Eco Master'
+  workbook.created = generatedAt
+
+  addCatalogWorksheet(workbook, {
+    products,
+    title: 'Catálogo de productos · Eco Master',
+    hint: 'Productos del catálogo ordenados por categoría y nombre. Incluye los datos del artículo, sin precios.',
+    generatedAt,
+  })
+
+  const buffer = await workbook.xlsx.writeBuffer()
+  const blob = new Blob([buffer as unknown as BlobPart], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  })
+
+  downloadBlob(blob, `catalogo-productos-${fileStamp(generatedAt)}.xlsx`)
 }
 
 async function loadPdfRenderer() {

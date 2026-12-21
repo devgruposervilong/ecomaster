@@ -405,6 +405,21 @@ export async function fetchCatalogProductsAll() {
   return response.data
 }
 
+export type ProductDetail = CatalogProduct & {
+  components: ProductComponent[]
+}
+
+export function productQuery(productId: string) {
+  return queryOptions({
+    queryKey: ['product', productId],
+    queryFn: () =>
+      apiFetch<{ data: ProductDetail }>(`/api/catalog/products/${productId}`).then(
+        (response) => response.data,
+      ),
+    enabled: Boolean(productId),
+  })
+}
+
 export function productHistoryQuery(productId: string, channelId: string) {
   return queryOptions({
     queryKey: ['product-history', productId, channelId],

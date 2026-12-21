@@ -107,6 +107,7 @@ export function ProductComponentsEditor({
       })
       await queryClient.invalidateQueries({ queryKey: ['product-components', product.id] })
       await queryClient.invalidateQueries({ queryKey: ['products'] })
+      await queryClient.invalidateQueries({ queryKey: ['product', product.id] })
       toast.success(successMessage)
       onSaved?.()
     } catch (error) {

@@ -512,7 +512,7 @@ function PointOfSalePage() {
             <Button asChild variant="outline" className="rounded-xl border-black/15">
               <Link to="/ventas/reportes">
                 <BarChart3 className="size-4" />
-                Reportes
+                Reporte
               </Link>
             </Button>
             <Button asChild variant="outline" className="rounded-xl border-black/15">

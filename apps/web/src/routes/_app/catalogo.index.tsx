@@ -4,10 +4,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowUpRight,
   Boxes,
+  FileSpreadsheet,
   FolderTree,
   History,
   Info,
   ListPlus,
+  Loader2,
   Lock,
   Package,
   Pencil,
@@ -18,7 +20,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Category, Channel, Product } from '@ecomaster/shared'
-import { PRODUCT_TYPE_LABELS, PRODUCT_TYPES } from '@ecomaster/shared'
+import { PRODUCT_TYPE_LABELS, PRODUCT_TYPES, PRODUCT_UNIT_LABELS } from '@ecomaster/shared'
 import { CategoryFormDialog } from '@/components/catalog/category-form-dialog'
 import { ChannelFormDialog } from '@/components/catalog/channel-form-dialog'
 import { ProductChannelPrices } from '@/components/catalog/channel-price-editor'
@@ -40,11 +42,13 @@ import {
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { apiFetch, errorMessage } from '@/lib/api'
+import { exportCatalogExcel } from '@/lib/catalog-export'
 import { formatAmount } from '@/lib/format'
 import {
   channelsQuery,
   categoriesQuery,
   categoryOptionsQuery,
+  fetchCatalogProductsAll,
   meQuery,
   productsQuery,
 } from '@/lib/queries'
@@ -72,7 +76,7 @@ function CatalogPage() {
 
   const [tab, setTab] = useState<'products' | 'channels' | 'categories'>('products')
   const [formOpen, setFormOpen] = useState(false)
-  const [editingProduct, setEditingProduct] = useState<Product | null>(null)
+  const [exportingCatalog, setExportingCatalog] = useState(false)
   const [channelFormOpen, setChannelFormOpen] = useState(false)
   const [editingChannel, setEditingChannel] = useState<Channel | null>(null)
   const [deleteChannel, setDeleteChannel] = useState<Channel | null>(null)
@@ -162,13 +166,32 @@ function CatalogPage() {
   const meta = products.data?.meta
 
   function openCreate() {
-    setEditingProduct(null)
     setFormOpen(true)
   }
 
-  function openEdit(product: Product) {
-    setEditingProduct(product)
-    setFormOpen(true)
+  function openProduct(product: Product) {
+    navigate({
+      to: '/catalogo/productos/$productId',
+      params: { productId: product.id },
+    })
+  }
+
+  async function handleExportCatalog() {
+    if (exportingCatalog) return
+    setExportingCatalog(true)
+    try {
+      const catalogProducts = await fetchCatalogProductsAll()
+      if (catalogProducts.length === 0) {
+        toast.error('No hay productos para exportar.')
+        return
+      }
+      await exportCatalogExcel({ products: catalogProducts })
+      toast.success('Catálogo exportado en Excel')
+    } catch (error) {
+      toast.error(errorMessage(error))
+    } finally {
+      setExportingCatalog(false)
+    }
   }
 
   function openCreateChannel() {
@@ -225,35 +248,52 @@ function CatalogPage() {
                 : 'Consulta las categorías que organizan el catálogo global.'
         }
         actions={
-          isAdmin ? (
-            tab === 'products' ? (
+          tab === 'products' ? (
+            <>
               <Button
                 type="button"
-                onClick={openCreate}
-                className="rounded-xl bg-[#BCD86C] text-[#0A0A0A] hover:bg-[#BCD86C]/85"
+                variant="outline"
+                onClick={() => void handleExportCatalog()}
+                disabled={exportingCatalog || products.isLoading}
+                className="rounded-xl border-black/15"
+                title="Descargar todo el catálogo en Excel"
               >
-                <Plus className="size-4" />
-                Nuevo producto
+                {exportingCatalog ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <FileSpreadsheet className="size-4" />
+                )}
+                {exportingCatalog ? 'Exportando…' : 'Descargar Excel'}
               </Button>
-            ) : tab === 'channels' ? (
-              <Button
-                type="button"
-                onClick={openCreateChannel}
-                className="rounded-xl bg-[#BCD86C] text-[#0A0A0A] hover:bg-[#BCD86C]/85"
-              >
-                <ListPlus className="size-4" />
-                Nuevo canal
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                onClick={openCreateCategory}
-                className="rounded-xl bg-[#BCD86C] text-[#0A0A0A] hover:bg-[#BCD86C]/85"
-              >
-                <FolderTree className="size-4" />
-                Nueva categoría
-              </Button>
-            )
+              {isAdmin ? (
+                <Button
+                  type="button"
+                  onClick={openCreate}
+                  className="rounded-xl bg-[#BCD86C] text-[#0A0A0A] hover:bg-[#BCD86C]/85"
+                >
+                  <Plus className="size-4" />
+                  Nuevo producto
+                </Button>
+              ) : null}
+            </>
+          ) : isAdmin && tab === 'channels' ? (
+            <Button
+              type="button"
+              onClick={openCreateChannel}
+              className="rounded-xl bg-[#BCD86C] text-[#0A0A0A] hover:bg-[#BCD86C]/85"
+            >
+              <ListPlus className="size-4" />
+              Nuevo canal
+            </Button>
+          ) : isAdmin && tab === 'categories' ? (
+            <Button
+              type="button"
+              onClick={openCreateCategory}
+              className="rounded-xl bg-[#BCD86C] text-[#0A0A0A] hover:bg-[#BCD86C]/85"
+            >
+              <FolderTree className="size-4" />
+              Nueva categoría
+            </Button>
           ) : undefined
         }
       />
@@ -457,28 +497,31 @@ function CatalogPage() {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1088px] table-fixed text-left">
+                <table className="w-full min-w-[1160px] table-fixed text-left">
                   <thead className="bg-black/[0.02]">
                     <tr>
-                      <th className="w-[274px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                      <th className="w-[250px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
                         Producto
                       </th>
-                      <th className="w-[80px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                      <th className="w-[108px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                        Unidad de medida
+                      </th>
+                      <th className="w-[78px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
                         Tipo
                       </th>
-                      <th className="w-[114px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                      <th className="w-[104px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
                         Categorías
                       </th>
-                      <th className="w-[94px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                      <th className="w-[78px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
                         IVA
                       </th>
-                      <th className="w-[260px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                      <th className="w-[246px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
                         {isGlobal ? 'Canales y precios' : 'Precio'}
                       </th>
-                      <th className="w-[94px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                      <th className="w-[88px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
                         Estado
                       </th>
-                      <th className="w-[172px] px-4 py-3 text-right text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                      <th className="w-[168px] px-4 py-3 text-right text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
                         Acciones
                       </th>
                     </tr>
@@ -487,7 +530,22 @@ function CatalogPage() {
                     {rows.map((product) => (
                       <tr
                         key={product.id}
-                        className="border-t border-black/[0.06] hover:bg-black/[0.015]"
+                        className={
+                          isAdmin
+                            ? 'cursor-pointer border-t border-black/[0.06] hover:bg-black/[0.015]'
+                            : 'border-t border-black/[0.06] hover:bg-black/[0.015]'
+                        }
+                        onClick={(event) => {
+                          if (!isAdmin) return
+                          if (
+                            (event.target as HTMLElement).closest(
+                              'button, a, input, select, textarea, [role="switch"], [role="combobox"]',
+                            )
+                          ) {
+                            return
+                          }
+                          openProduct(product)
+                        }}
                       >
                         <td className="px-4 py-3 align-top">
                           <div className="flex items-start gap-3">
@@ -503,7 +561,17 @@ function CatalogPage() {
                                 className="whitespace-normal break-words text-[13px] font-medium leading-[18px] text-[#0A0A0A]"
                                 title={product.name}
                               >
-                                {product.name}
+                                {isAdmin ? (
+                                  <Link
+                                    to="/catalogo/productos/$productId"
+                                    params={{ productId: product.id }}
+                                    className="hover:underline"
+                                  >
+                                    {product.name}
+                                  </Link>
+                                ) : (
+                                  product.name
+                                )}
                               </p>
                               <p className="truncate text-[11px] text-black/40">
                                 {product.sku}
@@ -511,6 +579,14 @@ function CatalogPage() {
                               </p>
                             </div>
                           </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 align-top">
+                          <span
+                            className="inline-flex items-center rounded-full bg-black/[0.04] px-2.5 py-1 text-[11px] font-medium text-black/60"
+                            title={`Unidad de medida: ${PRODUCT_UNIT_LABELS[product.unit]}`}
+                          >
+                            {product.unit}
+                          </span>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 align-top text-[11px] text-black/60">
                           {PRODUCT_TYPE_LABELS[product.type]}
@@ -572,7 +648,10 @@ function CatalogPage() {
                         <td className="whitespace-nowrap px-4 py-3 align-top">
                           <StatusBadge status={product.status} />
                         </td>
-                        <td className="px-4 py-3 align-top">
+                        <td
+                          className="px-4 py-3 align-top"
+                          onClick={(event) => event.stopPropagation()}
+                        >
                           <div className="flex flex-wrap items-center justify-end gap-1">
                             <Button
                               type="button"
@@ -604,7 +683,7 @@ function CatalogPage() {
                                   variant="ghost"
                                   size="icon-sm"
                                   className="rounded-lg text-black/45 hover:text-[#0A0A0A]"
-                                  onClick={() => openEdit(product)}
+                                  onClick={() => openProduct(product)}
                                   title="Editar producto"
                                 >
                                   <Pencil className="size-4" />
@@ -950,7 +1029,7 @@ function CatalogPage() {
         </TabsContent>
       </Tabs>
 
-      <ProductFormDialog open={formOpen} onOpenChange={setFormOpen} product={editingProduct} />
+      <ProductFormDialog open={formOpen} onOpenChange={setFormOpen} />
       <ChannelFormDialog
         open={channelFormOpen}
         onOpenChange={(next) => {

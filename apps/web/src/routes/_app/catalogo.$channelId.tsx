@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ChannelPriceSheetRow, Product } from '@ecomaster/shared'
+import { PRODUCT_UNIT_LABELS } from '@ecomaster/shared'
 import { ChannelPriceCell, ChannelPriceStatusToggle } from '@/components/catalog/channel-price-cell'
 import { PriceImportDialog } from '@/components/catalog/price-import-dialog'
 import { ProductHistoryDialog } from '@/components/catalog/product-history-dialog'
@@ -86,6 +87,7 @@ function ChannelPriceSheetPage() {
       barcode: historyRow.barcode,
       name: historyRow.name,
       type: historyRow.type,
+      unit: historyRow.unit,
       ivaEnabled: historyRow.ivaEnabled,
       status: historyRow.productStatus,
       trackInventory: false,
@@ -387,13 +389,16 @@ function ChannelPriceSheetPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1040px] text-left">
+            <table className="w-full min-w-[1120px] text-left">
               <thead className="bg-black/[0.02]">
                 <tr>
-                  <th className="w-[320px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                  <th className="w-[300px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
                     Producto
                   </th>
-                  <th className="w-[170px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                  <th className="w-[90px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                    Unidad
+                  </th>
+                  <th className="w-[160px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
                     Categorías
                   </th>
                   <th className="w-[80px] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
@@ -437,6 +442,14 @@ function ChannelPriceSheetPage() {
                           </p>
                         </div>
                       </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 align-top">
+                      <span
+                        className="inline-flex items-center rounded-full bg-black/[0.04] px-2.5 py-1 text-[11px] font-medium text-black/60"
+                        title={`Unidad de medida: ${PRODUCT_UNIT_LABELS[row.unit]}`}
+                      >
+                        {row.unit}
+                      </span>
                     </td>
                     <td className="px-4 py-3 align-top">
                       {row.categories.length === 0 ? (

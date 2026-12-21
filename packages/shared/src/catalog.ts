@@ -15,6 +15,10 @@ export const PRODUCT_STATUSES = ['active', 'inactive'] as const
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number]
 export const productStatusSchema = z.enum(PRODUCT_STATUSES)
 
+export const PRODUCT_UNITS = ['UND', 'CAJ'] as const
+export type ProductUnit = (typeof PRODUCT_UNITS)[number]
+export const productUnitSchema = z.enum(PRODUCT_UNITS)
+
 export const CATEGORY_STATUSES = ['active', 'inactive'] as const
 export type CategoryStatus = (typeof CATEGORY_STATUSES)[number]
 export const categoryStatusSchema = z.enum(CATEGORY_STATUSES)
@@ -66,6 +70,7 @@ export const createProductSchema = z.object({
   barcode: optionalText(60),
   name: z.string().trim().min(2, 'El nombre es obligatorio').max(160),
   type: productTypeSchema.default('article'),
+  unit: productUnitSchema.default('UND'),
   ivaEnabled: z.boolean().default(false),
   status: productStatusSchema.default('active'),
   trackInventory: z.boolean().default(true),
@@ -200,6 +205,7 @@ export type Product = {
   barcode: string | null
   name: string
   type: ProductType
+  unit: ProductUnit
   ivaEnabled: boolean
   status: ProductStatus
   trackInventory: boolean
@@ -261,6 +267,7 @@ export type ChannelPriceSheetRow = {
   barcode: string | null
   name: string
   type: ProductType
+  unit: ProductUnit
   ivaEnabled: boolean
   productStatus: ProductStatus
   categories: ProductCategory[]
@@ -366,6 +373,11 @@ export const PRODUCT_TYPE_LABELS: Record<ProductType, string> = {
   article: 'Artículo',
   service: 'Servicio',
   promotion: 'Promoción',
+}
+
+export const PRODUCT_UNIT_LABELS: Record<ProductUnit, string> = {
+  UND: 'Unidad',
+  CAJ: 'Caja',
 }
 
 export const CATEGORY_STATUS_LABELS: Record<CategoryStatus, string> = {

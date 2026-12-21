@@ -46,6 +46,7 @@ import {
   type ProductChannelStatus,
   type ProductComponent,
   type ProductType,
+  type ProductUnit,
 } from '@ecomaster/shared'
 import {
   categories,
@@ -79,6 +80,7 @@ const productSelection = {
   barcode: products.barcode,
   name: products.name,
   type: products.type,
+  unit: products.unit,
   ivaEnabled: products.ivaEnabled,
   status: products.status,
   trackInventory: products.trackInventory,
@@ -92,6 +94,7 @@ type ProductRow = {
   barcode: string | null
   name: string
   type: ProductType
+  unit: ProductUnit
   ivaEnabled: boolean
   status: Product['status']
   trackInventory: boolean
@@ -845,6 +848,7 @@ catalogRoutes.post('/products', jsonBody(createProductSchema), async (c) => {
       barcode,
       name: body.name,
       type: body.type,
+      unit: body.unit,
       ivaEnabled: body.ivaEnabled,
       status: body.status,
       trackInventory: body.trackInventory,
@@ -872,7 +876,7 @@ catalogRoutes.post('/products', jsonBody(createProductSchema), async (c) => {
     entityId: id,
     partnerId: null,
     description: `Creó el producto ${body.name} (${sku}).`,
-    metadata: { sku, type: body.type, ivaEnabled: body.ivaEnabled, categoryIds },
+    metadata: { sku, type: body.type, unit: body.unit, ivaEnabled: body.ivaEnabled, categoryIds },
   })
 
   return c.json({ data: await findProduct(db, id) }, 201)
@@ -901,6 +905,7 @@ catalogRoutes.patch('/products/:id', jsonBody(updateProductSchema), async (c) =>
   if (body.barcode !== undefined) patch.barcode = nextBarcode
   if (body.name !== undefined) patch.name = body.name
   if (body.type !== undefined) patch.type = body.type
+  if (body.unit !== undefined) patch.unit = body.unit
   if (body.ivaEnabled !== undefined) patch.ivaEnabled = body.ivaEnabled
   if (body.status !== undefined) patch.status = body.status
   if (body.trackInventory !== undefined) patch.trackInventory = body.trackInventory
@@ -1416,6 +1421,7 @@ catalogRoutes.get(
         barcode: products.barcode,
         name: products.name,
         type: products.type,
+        unit: products.unit,
         ivaEnabled: products.ivaEnabled,
         productStatus: products.status,
         price: channelPrices.price,
@@ -1473,6 +1479,7 @@ catalogRoutes.get(
       barcode: row.barcode,
       name: row.name,
       type: row.type,
+      unit: row.unit,
       ivaEnabled: row.ivaEnabled,
       productStatus: row.productStatus,
       categories: categoriesByProduct.get(row.productId) ?? [],

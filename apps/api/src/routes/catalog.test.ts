@@ -313,6 +313,7 @@ describe('catálogo', () => {
       data: Array<{
         sku: string
         status: string
+        unit: string
         categories: Array<{ name: string }>
       }>
     }
@@ -327,6 +328,33 @@ describe('catálogo', () => {
       'Bebidas',
     ])
     expect(json.data.find((product) => product.sku === 'SKU-3')?.status).toBe('inactive')
+    expect(json.data.find((product) => product.sku === 'SKU-1')?.unit).toBe('UND')
+  })
+
+  it('guarda y actualiza la unidad de medida del producto', async () => {
+    const created = await jsonRequest('/api/catalog/products', 'POST', {
+      sku: 'SKU-CAJ',
+      name: 'Caja de producto de prueba',
+      unit: 'CAJ',
+    })
+    expect(created.status).toBe(201)
+    const createdJson = (await created.json()) as {
+      data: { id: string; unit: string }
+    }
+    expect(createdJson.data.unit).toBe('CAJ')
+
+    try {
+      const updated = await jsonRequest(
+        `/api/catalog/products/${createdJson.data.id}`,
+        'PATCH',
+        { unit: 'UND' },
+      )
+      expect(updated.status).toBe(200)
+      const updatedJson = (await updated.json()) as { data: { unit: string } }
+      expect(updatedJson.data.unit).toBe('UND')
+    } finally {
+      db.delete(schema.products).where(eq(schema.products.id, createdJson.data.id)).run()
+    }
   })
 
   it('limita la hoja Catálogo a los productos disponibles del canal para un cliente', async () => {
