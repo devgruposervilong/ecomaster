@@ -63,6 +63,9 @@ export default defineConfig({
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api/],
         cleanupOutdatedCaches: true,
+        // Cambiar el prefijo invalida la caché precache anterior. La versión
+        // previa pudo guardar un index.html (200) como si fuera un chunk JS.
+        cacheId: 'ecomaster-v2',
         // No cacheamos /api/*: las respuestas están autenticadas y pueden
         // contener datos de un aliado. El cache del service worker es compartido
         // por el origen y no debe sobrevivir al cierre de sesión.

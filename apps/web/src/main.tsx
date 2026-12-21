@@ -10,6 +10,27 @@ import './index.css'
 
 /** Cada cuánto se busca una versión nueva mientras la app sigue abierta. */
 const UPDATE_CHECK_INTERVAL = 30 * 60 * 1000
+const CHUNK_RELOAD_KEY = 'ecomaster:chunk-reload-at'
+const CHUNK_RELOAD_COOLDOWN = 15_000
+
+/**
+ * Si un chunk dinámico falla durante un despliegue, recargamos una sola vez
+ * para cargar la versión actual. El límite evita bucles si el fallo persiste.
+ */
+function reloadOnChunkLoadError() {
+  window.addEventListener('vite:preloadError', (event) => {
+    try {
+      const lastReload = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? 0)
+      if (Date.now() - lastReload < CHUNK_RELOAD_COOLDOWN) return
+      window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()))
+    } catch {
+      return
+    }
+
+    event.preventDefault()
+    window.location.reload()
+  })
+}
 
 /**
  * `registerType: 'autoUpdate'` hace que el service worker nuevo se active solo
@@ -38,6 +59,8 @@ function watchForUpdates(registration: ServiceWorkerRegistration) {
   window.addEventListener('focus', check)
   window.setInterval(check, UPDATE_CHECK_INTERVAL)
 }
+
+reloadOnChunkLoadError()
 
 registerSW({
   immediate: true,

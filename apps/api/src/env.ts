@@ -35,6 +35,7 @@ export type AuthSession = {
 export type AppEnv = {
   Bindings: {
     DB: D1Database
+    ASSETS: Fetcher
     APP_ENV: string
     APP_URL: string
     BETTER_AUTH_URL: string

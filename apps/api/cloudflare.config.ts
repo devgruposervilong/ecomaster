@@ -18,7 +18,9 @@ export default defineConfig({
     entrypoint: 'src/index.ts',
     assets: {
       notFoundHandling: 'single-page-application',
-      runWorkerFirst: ['/api', '/api/*'],
+      // Los assets se atienden en el Worker para no devolver index.html (200)
+      // cuando falta un chunk: eso rompe imports dinámicos y contamina el SW.
+      runWorkerFirst: ['/api', '/api/*', '/assets', '/assets/*'],
     },
     observability: {
       enabled: true,
@@ -37,6 +39,7 @@ export default defineConfig({
       BETTER_AUTH_SECRET: bindings.secret(),
       SETUP_TOKEN: bindings.secret(),
       WINK_WEBHOOK_SECRET: bindings.secret(),
+      ASSETS: bindings.assets(),
       DB: bindings.d1({
         name: 'ecomaster-db',
         id: '0352d618-75f0-4803-9531-e27ce0fb0f59',
