@@ -2,6 +2,7 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { PartnerForm } from '@/components/partners/partner-form'
+import { Card, CardContent } from '@/components/ui/card'
 
 export const Route = createFileRoute('/_app/admin/clientes/nuevo')({
   component: NewClientPage,
@@ -23,7 +24,7 @@ function NewClientPage() {
   const navigate = useNavigate()
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto w-full max-w-4xl space-y-5">
       <BackToClients />
 
       <PageHeader
@@ -32,12 +33,14 @@ function NewClientPage() {
         description="Registra un aliado comercial, empleado o el cliente global de eventos con su canal de precios y almacén por defecto."
       />
 
-      <div className="max-w-4xl">
-        <PartnerForm
-          onDone={() => void navigate({ to: '/admin/clientes' })}
-          onCancel={() => void navigate({ to: '/admin/clientes' })}
-        />
-      </div>
+      <Card className="rounded-2xl border-black/10 py-0 shadow-[0_4px_24px_-12px_rgba(0,0,0,0.18)]">
+        <CardContent className="p-4 sm:p-6">
+          <PartnerForm
+            onDone={() => void navigate({ to: '/admin/clientes' })}
+            onCancel={() => void navigate({ to: '/admin/clientes' })}
+          />
+        </CardContent>
+      </Card>
     </div>
   )
 }

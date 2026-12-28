@@ -46,7 +46,7 @@ function NewProductPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto w-full max-w-4xl space-y-5">
       <BackToCatalog />
 
       <PageHeader
@@ -55,9 +55,7 @@ function NewProductPage() {
         description="El producto es global. El precio y la disponibilidad se definen por canal de precios."
       />
 
-      <div className="max-w-4xl">
-        <ProductForm />
-      </div>
+      <ProductForm />
     </div>
   )
 }
