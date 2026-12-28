@@ -279,6 +279,16 @@ partnerRoutes.get('/options', async (c) => {
   return c.json({ data: rows })
 })
 
+partnerRoutes.get('/:id', async (c) => {
+  const partner = await findPartner(c.get('db'), c.req.param('id'))
+
+  if (!partner) {
+    throw notFound('No encontramos este cliente.')
+  }
+
+  return c.json({ data: partner })
+})
+
 partnerRoutes.post('/', jsonBody(createPartnerSchema), async (c) => {
   const body = c.req.valid('json')
   const db = c.get('db')

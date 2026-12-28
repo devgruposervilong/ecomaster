@@ -6,7 +6,6 @@ import { Pencil, Plus, QrCode, Search, Users } from 'lucide-react'
 import type { ClientTypeId, Partner } from '@ecomaster/shared'
 import { EmptyState } from '@/components/empty-state'
 import { PageHeader } from '@/components/page-header'
-import { PartnerFormDialog } from '@/components/partners/partner-form-dialog'
 import { PartnerPortalDialog } from '@/components/partners/partner-portal-dialog'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
@@ -53,8 +52,6 @@ function ClientsPage() {
   const [status, setStatus] = useState<'active' | 'inactive' | 'all'>('all')
   const [clientTypeId, setClientTypeId] = useState<ClientTypeId | 'all'>('all')
   const [page, setPage] = useState(1)
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [editing, setEditing] = useState<Partner | null>(null)
   const [portalPartner, setPortalPartner] = useState<Partner | null>(null)
 
   const clientTypes = useQuery(clientTypesQuery)
@@ -177,17 +174,19 @@ function ClientsPage() {
                 </Button>
               ) : null}
               <Button
+                asChild
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  setEditing(row.original)
-                  setDialogOpen(true)
-                }}
                 className="h-8 rounded-lg border-black/10 px-2.5 text-xs"
-                aria-label={`Editar ${row.original.name}`}
               >
-                <Pencil className="size-3.5" />
-                <span className="hidden sm:inline">Editar</span>
+                <Link
+                  to="/admin/clientes/$partnerId"
+                  params={{ partnerId: row.original.id }}
+                  aria-label={`Editar ${row.original.name}`}
+                >
+                  <Pencil className="size-3.5" />
+                  <span className="hidden sm:inline">Editar</span>
+                </Link>
               </Button>
             </div>
           ),
@@ -380,15 +379,6 @@ function ClientsPage() {
           </>
         )}
       </Card>
-
-      <PartnerFormDialog
-        open={dialogOpen}
-        onOpenChange={(open) => {
-          setDialogOpen(open)
-          if (!open) setEditing(null)
-        }}
-        partner={editing}
-      />
 
       <PartnerPortalDialog
         open={Boolean(portalPartner)}

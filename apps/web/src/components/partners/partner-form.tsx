@@ -93,6 +93,9 @@ export function PartnerForm({
         }
 
         await queryClient.invalidateQueries({ queryKey: ['partners'] })
+        if (partner) {
+          await queryClient.invalidateQueries({ queryKey: ['partner', partner.id] })
+        }
         await queryClient.invalidateQueries({ queryKey: ['partner-options'] })
         await queryClient.invalidateQueries({ queryKey: ['sales-partner-options'] })
         await queryClient.invalidateQueries({ queryKey: ['users'] })

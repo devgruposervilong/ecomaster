@@ -31,6 +31,7 @@ import { Route as AppVentasHistorialRouteImport } from './routes/_app/ventas.his
 import { Route as AppVentasReportesRouteImport } from './routes/_app/ventas.reportes'
 import { Route as AppVentasTasasRouteImport } from './routes/_app/ventas.tasas'
 import { Route as AppAdminClientesIndexRouteImport } from './routes/_app/admin/clientes.index'
+import { Route as AppAdminClientesPartnerIdRouteImport } from './routes/_app/admin/clientes.$partnerId'
 import { Route as AppAdminClientesNuevoRouteImport } from './routes/_app/admin/clientes.nuevo'
 import { Route as AppCatalogoProductosProductIdRouteImport } from './routes/_app/catalogo.productos.$productId'
 import { Route as AppCatalogoProductosNuevoRouteImport } from './routes/_app/catalogo.productos.nuevo'
@@ -144,6 +145,12 @@ const AppAdminClientesIndexRoute = AppAdminClientesIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppAdminClientesRoute,
 } as any)
+const AppAdminClientesPartnerIdRoute =
+  AppAdminClientesPartnerIdRouteImport.update({
+    id: '/$partnerId',
+    path: '/$partnerId',
+    getParentRoute: () => AppAdminClientesRoute,
+  } as any)
 const AppAdminClientesNuevoRoute = AppAdminClientesNuevoRouteImport.update({
   id: '/nuevo',
   path: '/nuevo',
@@ -183,6 +190,7 @@ export interface FileRoutesByFullPath {
   '/ventas/tasas': typeof AppVentasTasasRoute
   '/catalogo/': typeof AppCatalogoIndexRoute
   '/ventas/': typeof AppVentasIndexRoute
+  '/admin/clientes/$partnerId': typeof AppAdminClientesPartnerIdRoute
   '/admin/clientes/nuevo': typeof AppAdminClientesNuevoRoute
   '/catalogo/productos/$productId': typeof AppCatalogoProductosProductIdRoute
   '/catalogo/productos/nuevo': typeof AppCatalogoProductosNuevoRoute
@@ -206,6 +214,7 @@ export interface FileRoutesByTo {
   '/ventas/tasas': typeof AppVentasTasasRoute
   '/catalogo': typeof AppCatalogoIndexRoute
   '/ventas': typeof AppVentasIndexRoute
+  '/admin/clientes/$partnerId': typeof AppAdminClientesPartnerIdRoute
   '/admin/clientes/nuevo': typeof AppAdminClientesNuevoRoute
   '/catalogo/productos/$productId': typeof AppCatalogoProductosProductIdRoute
   '/catalogo/productos/nuevo': typeof AppCatalogoProductosNuevoRoute
@@ -234,6 +243,7 @@ export interface FileRoutesById {
   '/_app/ventas/tasas': typeof AppVentasTasasRoute
   '/_app/catalogo/': typeof AppCatalogoIndexRoute
   '/_app/ventas/': typeof AppVentasIndexRoute
+  '/_app/admin/clientes/$partnerId': typeof AppAdminClientesPartnerIdRoute
   '/_app/admin/clientes/nuevo': typeof AppAdminClientesNuevoRoute
   '/_app/catalogo/productos/$productId': typeof AppCatalogoProductosProductIdRoute
   '/_app/catalogo/productos/nuevo': typeof AppCatalogoProductosNuevoRoute
@@ -262,6 +272,7 @@ export interface FileRouteTypes {
     | '/ventas/tasas'
     | '/catalogo/'
     | '/ventas/'
+    | '/admin/clientes/$partnerId'
     | '/admin/clientes/nuevo'
     | '/catalogo/productos/$productId'
     | '/catalogo/productos/nuevo'
@@ -285,6 +296,7 @@ export interface FileRouteTypes {
     | '/ventas/tasas'
     | '/catalogo'
     | '/ventas'
+    | '/admin/clientes/$partnerId'
     | '/admin/clientes/nuevo'
     | '/catalogo/productos/$productId'
     | '/catalogo/productos/nuevo'
@@ -312,6 +324,7 @@ export interface FileRouteTypes {
     | '/_app/ventas/tasas'
     | '/_app/catalogo/'
     | '/_app/ventas/'
+    | '/_app/admin/clientes/$partnerId'
     | '/_app/admin/clientes/nuevo'
     | '/_app/catalogo/productos/$productId'
     | '/_app/catalogo/productos/nuevo'
@@ -482,6 +495,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminClientesIndexRouteImport
       parentRoute: typeof AppAdminClientesRoute
     }
+    '/_app/admin/clientes/$partnerId': {
+      id: '/_app/admin/clientes/$partnerId'
+      path: '/$partnerId'
+      fullPath: '/admin/clientes/$partnerId'
+      preLoaderRoute: typeof AppAdminClientesPartnerIdRouteImport
+      parentRoute: typeof AppAdminClientesRoute
+    }
     '/_app/admin/clientes/nuevo': {
       id: '/_app/admin/clientes/nuevo'
       path: '/nuevo'
@@ -543,11 +563,13 @@ const AppVentasRouteWithChildren = AppVentasRoute._addFileChildren(
 )
 
 interface AppAdminClientesRouteChildren {
+  AppAdminClientesPartnerIdRoute: typeof AppAdminClientesPartnerIdRoute
   AppAdminClientesNuevoRoute: typeof AppAdminClientesNuevoRoute
   AppAdminClientesIndexRoute: typeof AppAdminClientesIndexRoute
 }
 
 const AppAdminClientesRouteChildren: AppAdminClientesRouteChildren = {
+  AppAdminClientesPartnerIdRoute: AppAdminClientesPartnerIdRoute,
   AppAdminClientesNuevoRoute: AppAdminClientesNuevoRoute,
   AppAdminClientesIndexRoute: AppAdminClientesIndexRoute,
 }

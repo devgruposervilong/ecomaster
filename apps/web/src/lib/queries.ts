@@ -249,6 +249,18 @@ export function partnersQuery(params: PartnersQuery = {}) {
   })
 }
 
+export function partnerQuery(partnerId: string) {
+  return queryOptions({
+    queryKey: ['partner', partnerId],
+    queryFn: () =>
+      apiFetch<{ data: Partner }>(`/api/admin/partners/${partnerId}`).then(
+        (response) => response.data,
+      ),
+    staleTime: 30_000,
+    enabled: Boolean(partnerId),
+  })
+}
+
 export const partnerOptionsQuery = queryOptions({
   queryKey: ['partner-options'],
   queryFn: () =>
