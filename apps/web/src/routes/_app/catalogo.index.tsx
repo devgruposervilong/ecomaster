@@ -25,7 +25,6 @@ import { CategoryFormDialog } from '@/components/catalog/category-form-dialog'
 import { ChannelFormDialog } from '@/components/catalog/channel-form-dialog'
 import { ProductChannelPrices } from '@/components/catalog/channel-price-editor'
 import { ProductComponentsDialog } from '@/components/catalog/product-components-dialog'
-import { ProductFormDialog } from '@/components/catalog/product-form-dialog'
 import { ProductHistoryDialog } from '@/components/catalog/product-history-dialog'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
@@ -75,7 +74,6 @@ function CatalogPage() {
   const [page, setPage] = useState(1)
 
   const [tab, setTab] = useState<'products' | 'channels' | 'categories'>('products')
-  const [formOpen, setFormOpen] = useState(false)
   const [exportingCatalog, setExportingCatalog] = useState(false)
   const [channelFormOpen, setChannelFormOpen] = useState(false)
   const [editingChannel, setEditingChannel] = useState<Channel | null>(null)
@@ -166,7 +164,7 @@ function CatalogPage() {
   const meta = products.data?.meta
 
   function openCreate() {
-    setFormOpen(true)
+    void navigate({ to: '/catalogo/productos/nuevo' })
   }
 
   function openProduct(product: Product) {
@@ -1029,7 +1027,6 @@ function CatalogPage() {
         </TabsContent>
       </Tabs>
 
-      <ProductFormDialog open={formOpen} onOpenChange={setFormOpen} />
       <ChannelFormDialog
         open={channelFormOpen}
         onOpenChange={(next) => {

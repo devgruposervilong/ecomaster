@@ -71,7 +71,7 @@ export const createProductSchema = z.object({
   name: z.string().trim().min(2, 'El nombre es obligatorio').max(160),
   type: productTypeSchema.default('article'),
   unit: productUnitSchema.default('UND'),
-  ivaEnabled: z.boolean().default(false),
+  ivaEnabled: z.boolean().default(true),
   status: productStatusSchema.default('active'),
   trackInventory: z.boolean().default(true),
   categoryIds: z

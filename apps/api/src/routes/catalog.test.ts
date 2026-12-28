@@ -357,6 +357,29 @@ describe('catálogo', () => {
     }
   })
 
+  it('activa el IVA por defecto al crear un producto sin indicarlo', async () => {
+    const created = await jsonRequest('/api/catalog/products', 'POST', {
+      sku: 'SKU-IVA',
+      name: 'Producto con IVA por defecto',
+    })
+    expect(created.status).toBe(201)
+    const createdJson = (await created.json()) as {
+      data: { id: string; ivaEnabled: boolean }
+    }
+    expect(createdJson.data.ivaEnabled).toBe(true)
+
+    try {
+      const stored = db
+        .select()
+        .from(schema.products)
+        .where(eq(schema.products.id, createdJson.data.id))
+        .get()
+      expect(stored?.ivaEnabled).toBe(true)
+    } finally {
+      db.delete(schema.products).where(eq(schema.products.id, createdJson.data.id)).run()
+    }
+  })
+
   it('limita la hoja Catálogo a los productos disponibles del canal para un cliente', async () => {
     activeSession = partnerSession()
     activeScope = { kind: 'partner', partnerId: PARTNER_ID }

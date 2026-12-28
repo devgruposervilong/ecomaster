@@ -44,7 +44,7 @@ export const products = sqliteTable(
     name: text('name').notNull(),
     type: text('type', { enum: PRODUCT_TYPES }).notNull().default('article'),
     unit: text('unit', { enum: PRODUCT_UNITS }).notNull().default('UND'),
-    ivaEnabled: integer('iva_enabled', { mode: 'boolean' }).notNull().default(false),
+    ivaEnabled: integer('iva_enabled', { mode: 'boolean' }).notNull().default(true),
     status: text('status', { enum: PRODUCT_STATUSES }).notNull().default('active'),
     trackInventory: integer('track_inventory', { mode: 'boolean' }).notNull().default(true),
     ...timestamps,

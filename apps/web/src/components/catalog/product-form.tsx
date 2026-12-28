@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Save } from 'lucide-react'
 import { toast } from 'sonner'
@@ -26,21 +26,23 @@ import { apiFetch, errorMessage, jsonBody } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
 import { categoryOptionsQuery, productQuery } from '@/lib/queries'
 
-export function ProductEditForm({ product }: { product: CatalogProduct }) {
+export function ProductForm({ product }: { product?: CatalogProduct | null }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const isEditing = Boolean(product)
   const categoryOptions = useQuery(categoryOptionsQuery)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [sku, setSku] = useState(product.sku)
-  const [barcode, setBarcode] = useState(product.barcode ?? '')
-  const [name, setName] = useState(product.name)
-  const [type, setType] = useState<ProductType>(product.type)
-  const [unit, setUnit] = useState<ProductUnit>(product.unit)
-  const [ivaEnabled, setIvaEnabled] = useState(product.ivaEnabled)
-  const [status, setStatus] = useState<'active' | 'inactive'>(product.status)
-  const [trackInventory, setTrackInventory] = useState(product.trackInventory)
+  const [sku, setSku] = useState(product?.sku ?? '')
+  const [barcode, setBarcode] = useState(product?.barcode ?? '')
+  const [name, setName] = useState(product?.name ?? '')
+  const [type, setType] = useState<ProductType>(product?.type ?? 'article')
+  const [unit, setUnit] = useState<ProductUnit>(product?.unit ?? 'UND')
+  const [ivaEnabled, setIvaEnabled] = useState(product?.ivaEnabled ?? true)
+  const [status, setStatus] = useState<'active' | 'inactive'>(product?.status ?? 'active')
+  const [trackInventory, setTrackInventory] = useState(product?.trackInventory ?? true)
   const [categoryIds, setCategoryIds] = useState<string[]>(
-    product.categories.map((category) => category.id),
+    product?.categories.map((category) => category.id) ?? [],
   )
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -50,9 +52,9 @@ export function ProductEditForm({ product }: { product: CatalogProduct }) {
 
     try {
       const response = await apiFetch<{ data: Product }>(
-        `/api/catalog/products/${product.id}`,
+        product ? `/api/catalog/products/${product.id}` : '/api/catalog/products',
         {
-          method: 'PATCH',
+          method: product ? 'PATCH' : 'POST',
           body: jsonBody({
             sku: sku.trim(),
             barcode: barcode.trim(),
@@ -68,20 +70,33 @@ export function ProductEditForm({ product }: { product: CatalogProduct }) {
       )
 
       const updated = response.data
-      setSku(updated.sku)
-      setBarcode(updated.barcode ?? '')
-      setName(updated.name)
-      setType(updated.type)
-      setUnit(updated.unit)
-      setIvaEnabled(updated.ivaEnabled)
-      setStatus(updated.status)
-      setTrackInventory(updated.trackInventory)
-      setCategoryIds(updated.categories.map((category) => category.id))
 
-      queryClient.setQueryData<CatalogProduct | undefined>(
-        productQuery(product.id).queryKey,
-        (current) => (current ? { ...current, ...updated } : current),
-      )
+      if (product) {
+        setSku(updated.sku)
+        setBarcode(updated.barcode ?? '')
+        setName(updated.name)
+        setType(updated.type)
+        setUnit(updated.unit)
+        setIvaEnabled(updated.ivaEnabled)
+        setStatus(updated.status)
+        setTrackInventory(updated.trackInventory)
+        setCategoryIds(updated.categories.map((category) => category.id))
+
+        queryClient.setQueryData<CatalogProduct | undefined>(
+          productQuery(product.id).queryKey,
+          (current) => (current ? { ...current, ...updated } : current),
+        )
+
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['products'] }),
+          queryClient.invalidateQueries({ queryKey: ['categories'] }),
+          queryClient.invalidateQueries({ queryKey: ['channel-prices'] }),
+          queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+        ])
+
+        toast.success('Producto actualizado')
+        return
+      }
 
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['products'] }),
@@ -90,7 +105,15 @@ export function ProductEditForm({ product }: { product: CatalogProduct }) {
         queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
       ])
 
-      toast.success('Producto actualizado')
+      toast.success(
+        updated.type === 'promotion'
+          ? 'Promoción creada. Agrega sus componentes para poder venderla.'
+          : 'Producto creado',
+      )
+      void navigate({
+        to: '/catalogo/productos/$productId',
+        params: { productId: updated.id },
+      })
     } catch (submitError) {
       setError(errorMessage(submitError))
     } finally {
@@ -108,14 +131,14 @@ export function ProductEditForm({ product }: { product: CatalogProduct }) {
               El producto es global. El precio y la disponibilidad se definen por canal de precios.
             </p>
           </div>
-          <StatusBadge status={product.status} />
+          {product ? <StatusBadge status={product.status} /> : null}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="edit-sku">SKU / código Profit</Label>
+            <Label htmlFor="product-sku">SKU / código Profit</Label>
             <Input
-              id="edit-sku"
+              id="product-sku"
               value={sku}
               onChange={(event) => setSku(event.target.value)}
               placeholder="Ej. 1228R"
@@ -124,9 +147,9 @@ export function ProductEditForm({ product }: { product: CatalogProduct }) {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="edit-barcode">Código de barras (opcional)</Label>
+            <Label htmlFor="product-barcode">Código de barras (opcional)</Label>
             <Input
-              id="edit-barcode"
+              id="product-barcode"
               value={barcode}
               onChange={(event) => setBarcode(event.target.value)}
               placeholder="Ej. 7591234567890"
@@ -136,9 +159,9 @@ export function ProductEditForm({ product }: { product: CatalogProduct }) {
         </div>
 
         <div className="mt-4 space-y-2">
-          <Label htmlFor="edit-name">Nombre</Label>
+          <Label htmlFor="product-name">Nombre</Label>
           <Input
-            id="edit-name"
+            id="product-name"
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="Ej. Shampoo de coco 500 ml"
@@ -311,7 +334,9 @@ export function ProductEditForm({ product }: { product: CatalogProduct }) {
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-[11px] text-black/40">
-          Última actualización: {formatDateTime(product.updatedAt)}
+          {product
+            ? `Última actualización: ${formatDateTime(product.updatedAt)}`
+            : 'Después de crearlo podrás activarlo y asignarle precio en tus canales.'}
         </p>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button asChild variant="outline" className="rounded-xl border-black/10">
@@ -327,7 +352,7 @@ export function ProductEditForm({ product }: { product: CatalogProduct }) {
             ) : (
               <Save className="size-4" />
             )}
-            Guardar cambios
+            {isEditing ? 'Guardar cambios' : 'Crear producto'}
           </Button>
         </div>
       </div>

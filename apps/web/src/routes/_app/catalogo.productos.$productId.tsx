@@ -5,7 +5,7 @@ import { ArrowLeft, Package, ShieldAlert } from 'lucide-react'
 import { PRODUCT_UNIT_LABELS } from '@ecomaster/shared'
 import { ProductChannelPrices } from '@/components/catalog/channel-price-editor'
 import { ProductComponentsEditor } from '@/components/catalog/product-components-editor'
-import { ProductEditForm } from '@/components/catalog/product-edit-form'
+import { ProductForm } from '@/components/catalog/product-form'
 import { ProductHistoryDialog } from '@/components/catalog/product-history-dialog'
 import { PageHeader } from '@/components/page-header'
 import { StatusBadge } from '@/components/status-badge'
@@ -113,7 +113,7 @@ function ProductDetailPage() {
       />
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(320px,440px)]">
-        <ProductEditForm key={product.id} product={product} />
+        <ProductForm key={product.id} product={product} />
 
         <div className="space-y-5">
           <section className="rounded-2xl border border-black/10 bg-white p-4 sm:p-5">
